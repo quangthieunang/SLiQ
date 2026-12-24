@@ -664,7 +664,7 @@ class InaNotebookTests(unittest.TestCase):
         for i, src in enumerate(srcs, 1):
             ast.parse(src, filename=f"cell{i}")
             self.assertNotRegex(src, r"(?m)^\s*(!\S|%[A-Za-z])")          # plain Python, no shell magics
-        self.assertIn('REPO_BRANCH = "Quang"', srcs[1])
+        self.assertIn('REPO_BRANCH = "main"', srcs[1])
         self.assertIn("REPO_INPUT_DIR", srcs[1])
         self.assertIn("scripts/prepare_ina_kaggle.py", srcs[2])
         self.assertIn("DOWNLOAD = False", srcs[2])

@@ -1,4 +1,4 @@
-# Core dependencies for Q-KD-TA (QKD + QuanTA + Quantum-PEFT)
+# Core dependencies for SLiQ (QKD + QuanTA + Quantum-PEFT)
 # For GPU builds, install PyTorch matching your CUDA toolkit first, e.g.:
 #   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
 # Then install the remaining packages:

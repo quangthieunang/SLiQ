@@ -3,7 +3,7 @@ mlp, attention, proto_cosine} x ``router_use_spectral``, its wiring (optimizer,
 RouterAlign, checkpoint metadata, eval/benchmark scripts) and the six ImageNet-R
 ablation configs.  CPU-only (the AMP sub-test runs only when CUDA is visible).
 
-Run from Q-KD-TA/:  python -m unittest tests.test_router_backends -v
+Run from SLiQ/:  python -m unittest tests.test_router_backends -v
 """
 import glob
 import importlib.util

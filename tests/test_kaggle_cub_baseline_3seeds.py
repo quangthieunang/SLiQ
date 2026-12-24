@@ -241,7 +241,7 @@ class BaselineNotebookTests(unittest.TestCase):
         self.assertEqual(len(code), 6)
         for i, src in enumerate(code, 1):
             ast.parse(src, filename=f"cell{i}")
-        self.assertIn('REPO_BRANCH = "Quang"', code[1])
+        self.assertIn('REPO_BRANCH = "main"', code[1])
         self.assertIn("scripts/prepare_cub_kaggle.py", code[2])
         self.assertIn("split_meta.json", code[2])
         self.assertIn("SESSION = 1", code[4])

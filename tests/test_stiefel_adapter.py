@@ -1,6 +1,6 @@
 """CPU tests for the Stiefel-Taylor (Quantum-PEFT Q'_T) adapter and its wiring.
 
-Run from Q-KD-TA/:  python -m unittest tests.test_stiefel_adapter -v
+Run from SLiQ/:  python -m unittest tests.test_stiefel_adapter -v
 """
 import math
 import types

@@ -392,7 +392,7 @@ class NotebookTests(unittest.TestCase):
             ast.parse("\n".join("pass" if l.lstrip().startswith(("!", "%")) else l for l in src.splitlines()),
                       filename=f"cell{i}")
         self.assertIn("nvidia-smi", srcs[0])
-        self.assertIn('REPO_BRANCH = "Quang"', srcs[1])
+        self.assertIn('REPO_BRANCH = "main"', srcs[1])
         self.assertIn("REPO_INPUT_DIR", srcs[1])
         self.assertIn("/kaggle/tmp/cache", srcs[1])
         self.assertIn("scripts/prepare_cub_kaggle.py", srcs[2])

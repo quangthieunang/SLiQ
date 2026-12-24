@@ -1,4 +1,4 @@
-# Q-KD-TA
+# SLiQ
 
 Research repository that extends **Quantum-Gated Task-interaction Knowledge
 Distillation (QKD, CVPR 2026)** for exemplar-free, pre-trained model-based
