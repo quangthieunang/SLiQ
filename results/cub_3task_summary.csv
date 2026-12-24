@@ -1,0 +1,9 @@
+date,method,adapter,controller,seed,tasks,epochs_per_task,avg_accuracy,final_accuracy,forgetting,routing_accuracy,status,config
+2026-12-16,QKD fused,bottleneck,uniform,1993,3,20,90.200,,10.200,33.95,verified,exps/cub/qkd_ablation_fused_uniform_3task.json
+2026-12-16,QKD fused,bottleneck,uniform,1994,3,20,91.777,86.24,1.675,,verified,exps/cub/qkd_ablation_fused_uniform_3task_seed1994.json
+2026-12-16,QKD fused,bottleneck,uniform,1995,3,20,91.427,86.87,6.105,,verified,exps/cub/qkd_ablation_fused_uniform_3task_seed1995.json
+2026-12-18,QKD+QuanTA,quanta,uniform,1993,3,20,92.943,87.93,5.330,33.95,verified,exps/cub/quanta_qkd_uniform_3task.json
+2026-12-18,QKD+QuanTA,quanta,uniform,1994,3,20,92.733,,7.125,,verified,exps/cub/quanta_qkd_uniform_3task_seeds1994_1995.json
+2026-12-18,QKD+QuanTA,quanta,uniform,1995,3,20,92.383,89.11,8.430,,verified,exps/cub/quanta_qkd_uniform_3task_seeds1994_1995.json
+2026-12-18,QKD+QuanTA,quanta,quantum,1993,3,20,93.343,88.49,5.120,29.83,diagnostic,exps/cub/quanta_qkd_quantum_3task.json
+2026-12-18,QKD+QuanTA functional route,quanta,quantum,1993,2,1,41.785,21.23,31.800,49.26,failed-latest-task-collapse,exps/cub/quanta_qkd_functional_route_smoke.json

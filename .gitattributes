@@ -1,0 +1,2 @@
+# shell scripts must keep LF in every working tree (Windows autocrlf breaks bash)
+*.sh text eol=lf

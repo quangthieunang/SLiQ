@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+
+# Local environments
+.venv/
+venv/
+env/
+.env
+
+# Experiment artifacts (summaries belong in results/)
+logs/
+run_logs/
+outputs/
+checkpoints/
+*.ckpt
+*.pth
+*.pt
+*.npz
+wandb/
+
+# Local datasets and pretrained models
+dataset/
+datasets/
+data/
+pretrains/
+pretrained_models/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local safety copies
+backup_before_paper_qkd/
