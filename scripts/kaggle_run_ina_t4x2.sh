@@ -2,9 +2,10 @@
 # ImageNet-A (B0-Inc10, 200 classes / 20 tasks) on Kaggle 2x T4:
 # job-level parallelism, one experiment per GPU (no DataParallel/DDP).
 #
-#   scripts/kaggle_run_ina_t4x2.sh [--pair 1|2|c3a_all|sync1|base_23] [--amp|--no-amp]
-#                                  [--out-root DIR] [--data-path DIR]
-#                                  [--save-ca-stats separate|none|inline] [CFG_GPU0 [CFG_GPU1]]
+#   scripts/kaggle_run_ina_t4x2.sh [--pair 1|2|c3a_all|sync1|base_23|ina_rf_hard_pair1|ina_rf_hard_pair2]
+#                                  [--amp|--no-amp] [--out-root DIR] [--data-path DIR]
+#                                  [--save-ca-stats separate|none|inline]
+#                                  [--seed0 N] [--seed1 N] [CFG_GPU0 [CFG_GPU1]]
 #
 # --pair (or env PAIR) picks the configs of exps/ina/ (seeds come from each JSON):
 #   1 (default)  GPU0 = qkd_paper_ca_kaggle.json                 -> $OUT_ROOT/ina_qkd_paper_ca_s1993/
@@ -16,10 +17,15 @@
 #                GPU1 = C3a argmax s1994, then s1995              -> $OUT_ROOT/ina_c3a_argmax_s{1994,1995}/
 #   base_23      GPU0 = qkd_paper_ca_kaggle.json --seed 1994      -> $OUT_ROOT/ina_qkd_paper_ca_ta_s1994/
 #                GPU1 = qkd_paper_ca_kaggle.json --seed 1995      -> $OUT_ROOT/ina_qkd_paper_ca_ta_s1995/
+#   ina_rf_hard_pair1  GPU0 = qkd_paper_ca_kaggle.json --seed 1993 -> $OUT_ROOT/ina_qkd_paper_ca_ta_s1993/
+#                      GPU1 = stiefel_c3a_fp32_argmax_rf_hard_kaggle.json --seed 1993 -> $OUT_ROOT/ina_c3a_rf_hard_s1993/
+#   ina_rf_hard_pair2  GPU0 = the same rf_hard config --seed 1994, GPU1 = --seed 1995 -> $OUT_ROOT/ina_c3a_rf_hard_s{1994,1995}/
+#                      (C3a argmax, router frozen during adapter training + hard top-1 KD teacher)
 #   ("_ta" = ca_feature_source "trained_adapter"; the old ina_qkd_paper_ca_s1993 results used "legacy")
 # Jobs of one wave on the same GPU run one after the other; a failure stops the rest of that GPU's
 # queue only, the other GPU keeps training.
-# Explicit CFG_GPU0 [CFG_GPU1] paths override the pair (-> $OUT_ROOT/ina_<config>_s<seed>/).
+# Explicit CFG_GPU0 [CFG_GPU1] paths override the pair (-> $OUT_ROOT/ina_<config>_s<seed>/);
+# --seed0 / --seed1 override their seeds, so one file can run two seeds.  Presets pin theirs.
 # FP32 by default (the configs set use_amp=false); --amp (env USE_AMP=1) switches BOTH GPUs, and the
 # eval / benchmark that follow, to AMP.  All 20 tasks always run (no --max-tasks).
 # After the jobs: on cuda:0, sequentially and only for runs that finished,
@@ -40,6 +46,7 @@ USE_AMP="${USE_AMP:-0}"
 SAVE_CA_STATS="${SAVE_CA_STATS:-}"      # empty: keep the config's value
 OUT_ROOT="${OUT_ROOT:-/kaggle/working/outputs}"
 DATA_PATH="${IMAGENETA_DATA_DIR:-/kaggle/working/data/imageneta}"
+SEED0=""; SEED1=""        # --seed0 / --seed1, explicit configs only; empty: the config's own seed
 POS=()
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -53,8 +60,12 @@ while [ $# -gt 0 ]; do
     --data-path=*) DATA_PATH="${1#--data-path=}" ;;
     --save-ca-stats) shift; SAVE_CA_STATS="${1:-?}" ;;
     --save-ca-stats=*) SAVE_CA_STATS="${1#--save-ca-stats=}"; SAVE_CA_STATS="${SAVE_CA_STATS:-?}" ;;
+    --seed0) shift; SEED0="${1:-?}" ;;
+    --seed0=*) SEED0="${1#--seed0=}"; SEED0="${SEED0:-?}" ;;
+    --seed1) shift; SEED1="${1:-?}" ;;
+    --seed1=*) SEED1="${1#--seed1=}"; SEED1="${SEED1:-?}" ;;
     --max-tasks|--max-tasks=*) echo "--max-tasks is not supported: ImageNet-A always runs all 20 tasks" >&2; exit 2 ;;
-    -h|--help) sed -n '2,33p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,39p' "$0"; exit 0 ;;
     -*) echo "unknown option: $1" >&2; exit 2 ;;
     *) POS+=("$1") ;;
   esac
@@ -66,9 +77,17 @@ case "$SAVE_CA_STATS" in
   ""|separate|none|inline) ;;
   *) echo "--save-ca-stats must be separate, none or inline" >&2; exit 2 ;;
 esac
+for s in "$SEED0" "$SEED1"; do
+  if [ -n "$s" ] && ! [[ "$s" =~ ^[0-9]+$ ]]; then echo "seed must be an integer (got '$s')" >&2; exit 2; fi
+done
+if { [ -n "$SEED0" ] && [ ${#POS[@]} -lt 1 ]; } || { [ -n "$SEED1" ] && [ ${#POS[@]} -lt 2 ]; }; then
+  echo "--seed0 / --seed1 need an explicit config for that GPU (presets pin their seeds)" >&2; exit 2
+fi
 
 D=exps/ina
 C3A=$D/stiefel_c3a_fp32_argmax
+RF_HARD=$D/stiefel_c3a_fp32_argmax_rf_hard_kaggle.json
+SEED_OVERRIDE=("$SEED0" "$SEED1")
 # job table: config | run folder name | GPU | wave | seed override (optional, default: the config's seed)
 J_CFG=(); J_NAME=(); J_GPU=(); J_WAVE=(); J_SEEDARG=()
 add_job() { J_CFG+=("$1"); J_NAME+=("$2"); J_GPU+=("$3"); J_WAVE+=("$4"); J_SEEDARG+=("${5:-}"); }
@@ -87,10 +106,10 @@ if [ ${#POS[@]} -gt 0 ]; then
   for i in "${!POS[@]}"; do
     c="${POS[$i]}"
     [ -f "$c" ] || { echo "config not found: $c" >&2; exit 2; }
-    s="$(json_seed "$c")"
+    s="${SEED_OVERRIDE[$i]:-$(json_seed "$c")}"
     [ -n "$s" ] || { echo "no \"seed\" in $c" >&2; exit 2; }
     b="$(basename "$c" .json)"; b="${b#ina_}"; b="${b%_kaggle}"
-    add_job "$c" "ina_${b}_s${s}" "$i" 1
+    add_job "$c" "ina_${b}_s${s}" "$i" 1 "${SEED_OVERRIDE[$i]:-}"
   done
   if [ ${#J_NAME[@]} -eq 2 ] && [ "${J_NAME[0]}" = "${J_NAME[1]}" ]; then
     J_NAME=("${J_NAME[0]}_gpu0" "${J_NAME[1]}_gpu1")
@@ -109,7 +128,14 @@ else
              add_job "${C3A}_s1995_kaggle.json"            ina_c3a_argmax_s1995   1 1 ;;
     base_23) add_job "$D/qkd_paper_ca_kaggle.json"        ina_qkd_paper_ca_ta_s1994 0 1 1994
              add_job "$D/qkd_paper_ca_kaggle.json"        ina_qkd_paper_ca_ta_s1995 1 1 1995 ;;
-    *) echo "unknown pair: '$PAIR' (1 | 2 | c3a_all | sync1 | base_23)" >&2; exit 2 ;;
+    ina_rf_hard_pair1)
+             add_job "$D/qkd_paper_ca_kaggle.json"        ina_qkd_paper_ca_ta_s1993 0 1 1993
+             add_job "$RF_HARD"                            ina_c3a_rf_hard_s1993  1 1 1993 ;;
+    ina_rf_hard_pair2)
+             add_job "$RF_HARD"                            ina_c3a_rf_hard_s1994  0 1 1994
+             add_job "$RF_HARD"                            ina_c3a_rf_hard_s1995  1 1 1995 ;;
+    *) echo "unknown pair: '$PAIR' (1 | 2 | c3a_all | sync1 | base_23 | ina_rf_hard_pair1 | ina_rf_hard_pair2)" >&2
+       exit 2 ;;
   esac
 fi
 for c in "${J_CFG[@]}"; do [ -f "$c" ] || { echo "config not found: $c" >&2; exit 2; }; done

@@ -28,6 +28,7 @@ BASE = "qkd_paper_ca_kaggle"
 BASE_TRAINED_CA = "qkd_paper_ca_trained_kaggle"      # control run: BASE with the CA source of C3a
 C3A = {s: f"stiefel_c3a_fp32_argmax_s{s}_kaggle" for s in (1993, 1994, 1995)}
 INA_CFGS = [BASE, *C3A.values()]
+RF_HARD = "stiefel_c3a_fp32_argmax_rf_hard_kaggle"   # C3a argmax + frozen router + hard top-1 KD teacher, any seed
 # the only keys an ImageNet-A config may change w.r.t. its verified ImageNet-R counterpart
 INA_DELTA = {"prefix", "_note", "dataset", "init_cls", "increment", "batch_size", "use_amp"}
 REL_SCRIPT = "scripts/kaggle_run_ina_t4x2.sh"
@@ -147,7 +148,36 @@ class InaConfigTests(unittest.TestCase):
                          ("quan_adapter", 20, 20, ["1"]))
         self.assertNotIn("method_variant", rel)
         self.assertEqual(sorted(os.listdir(os.path.join(REPO, "exps", "ina"))),
-                         sorted(n + ".json" for n in ["quan_adapter", BASE_TRAINED_CA, *INA_CFGS]))
+                         sorted(n + ".json" for n in ["quan_adapter", BASE_TRAINED_CA, RF_HARD, *INA_CFGS]))
+
+    def test_rf_hard_config_is_c3a_argmax_plus_frozen_router_and_hard_teacher(self):
+        c, base = _ina(RF_HARD), _ina(BASE)
+        self.assertEqual(kc._diff(c, _ina(C3A[1993])),
+                         {"prefix", "_note", "save_ca_stats", "router_freeze_in_adapter_training", "teacher_routing"})
+        self.assertEqual(kc._diff(c, _inr(RF_HARD)), INA_DELTA)        # the ImageNet-R method, ImageNet-A protocol
+        want = {"router_freeze_in_adapter_training": True, "teacher_routing": "argmax", "inference_routing": "argmax",
+                "argmax_fast_path": True, "classifier_alignment": True, "ca_feature_source": "trained_adapter",
+                "ca_cov_offload": True, "save_ca_stats": "none", "save_final_checkpoint": True,
+                "benchmark_inference": "final", "use_amp": False, "router_align_epochs": 10, "seed": [1993]}
+        self.assertEqual({k: c[k] for k in want}, want)
+        # same protocol and CA statistics as the baseline it is paired with
+        for key in ("dataset", "init_cls", "increment", "epochs", "batch_size", "init_lr", "weight_decay", "optimizer",
+                    "scheduler", "crct_epochs", "ca_lr", "shuffle", "backbone_type", "ca_feature_source",
+                    "ca_cov_offload", "ca_storage_efficient_method", "classifier_alignment", "use_amp"):
+            self.assertEqual(c[key], base[key], key)
+        prefixes = [_ina(n)["prefix"] for n in [*INA_CFGS, BASE_TRAINED_CA, RF_HARD]] + [_inr(RF_HARD)["prefix"]]
+        self.assertEqual(len(set(prefixes)), len(prefixes))
+
+    def test_rf_hard_config_builds_a_20_task_learner(self):
+        learner = _learner(RF_HARD)
+        bb = learner._network.backbone
+        self.assertTrue(learner.router_freeze_in_adapter_training and learner.router_alignment)
+        self.assertEqual((learner.teacher_routing, bb.teacher_routing, bb.inference_routing), ("argmax",) * 3)
+        self.assertTrue(bb.argmax_fast_path and learner.ca_cov_offload)
+        self.assertEqual((learner.save_ca_stats, learner.ca_feature_source), ("none", "trained_adapter"))
+        self.assertFalse(learner.use_amp or bb.use_amp)
+        self.assertEqual(bb.head.out_features, 200)
+        self.assertEqual(sum(p.numel() for p in bb.svd_free_qgtm.parameters()), 71)
 
     def test_every_config_builds_a_20_task_learner(self):
         for name in INA_CFGS:
@@ -600,6 +630,50 @@ class InaScriptTests(unittest.TestCase):
             self.assertIn("--save-ca-stats must be", r.stderr)
             self.assertEqual(calls, "")
 
+    def test_rf_hard_presets(self):
+        cfg = {BASE: f"exps/ina/{BASE}.json", RF_HARD: f"exps/ina/{RF_HARD}.json"}
+        for pair, amp, jobs in (("ina_rf_hard_pair1", "--no-amp", [(BASE, "ina_qkd_paper_ca_ta_s1993", 1993),
+                                                                   (RF_HARD, "ina_c3a_rf_hard_s1993", 1993)]),
+                                ("ina_rf_hard_pair2", "--amp", [(RF_HARD, "ina_c3a_rf_hard_s1994", 1994),
+                                                                (RF_HARD, "ina_c3a_rf_hard_s1995", 1995)])):
+            r, out, calls, _ = self._run("--pair", pair, amp, "--save-ca-stats", "none")
+            self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-1500:])
+            runs = [run for _, run, _ in jobs]
+            self.assertEqual(self._runs(out), sorted(runs))
+            mains = self._calls(calls, " main.py ")
+            self.assertEqual(len(mains), 2)
+            for gpu, (name, run, seed) in enumerate(jobs):
+                l = next(l for l in mains if f"--exp {run} " in l)
+                self.assertTrue(l.startswith(f"CVD={gpu} ") and cfg[name] in l, l)
+                self.assertIn(f"--seed {seed} --save-ca-stats none {amp}", l)
+                self.assertTrue(os.path.isfile(os.path.join(out, run, f"final_seed{seed}.pt")))
+            self._assert_post_processing(out, calls, r.stdout, runs)
+            meta = json.loads(ki._read(os.path.join(out, "run_meta.json")))
+            self.assertEqual([(j["gpu"], j["seed"], j["run"]) for j in meta["jobs"]],
+                             [(g, seed, run) for g, (_, run, seed) in enumerate(jobs)])
+            self.assertEqual([j["ca_feature_source"] for j in meta["jobs"]], ["trained_adapter"] * 2)
+
+    def test_one_config_with_two_seeds_gets_two_folders(self):
+        cfg = f"exps/ina/{RF_HARD}.json"
+        r, out, calls, _ = self._run("--seed0", "1994", "--seed1=1995", cfg, cfg)
+        self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-1500:])
+        runs = [f"ina_stiefel_c3a_fp32_argmax_rf_hard_s{s}" for s in (1994, 1995)]
+        self.assertEqual(self._runs(out), runs)
+        mains = self._calls(calls, " main.py ")
+        for gpu, seed in enumerate((1994, 1995)):
+            l = next(l for l in mains if f"--exp {runs[gpu]} " in l)
+            self.assertTrue(l.startswith(f"CVD={gpu} ") and f"--seed {seed} " in l, l)
+        self._assert_post_processing(out, calls, r.stdout, runs)
+        r, out, _, _ = self._run("--pair", "2", SEED0="7", SEED1="8")      # the environment never changes a preset
+        self.assertEqual((r.returncode, self._runs(out)), (0, ["ina_c3a_argmax_s1994", "ina_c3a_argmax_s1995"]))
+        for args, msg in ((("--seed0", "x1", cfg), "seed must be an integer"), (("--seed1=", cfg, cfg), "seed must be"),
+                          (("--seed0", "1994"), "need an explicit config"),
+                          (("--seed1", "1995", cfg), "need an explicit config")):
+            r, _, calls, _ = self._run(*args)
+            self.assertEqual(r.returncode, 2, args)
+            self.assertIn(msg, r.stderr, args)
+            self.assertEqual(calls, "")
+
     def test_out_root_data_path_and_split_meta(self):
         tmp = _tmp.tmpdir(self)
         env = self._env(tmp, data=False)
@@ -676,6 +750,10 @@ class InaNotebookTests(unittest.TestCase):
         self.assertIn('"base_23"', srcs[4])
         self.assertIn('"c3a_all"', srcs[4])
         self.assertIn("USE_AMP = False", srcs[4])
+        runner = ki._read(SCRIPT)
+        for preset in ("ina_rf_hard_pair1", "ina_rf_hard_pair2"):
+            self.assertIn(f'"{preset}"', srcs[4])
+            self.assertIn(f"    {preset})", runner)
         self.assertIn("scripts/kaggle_run_ina_t4x2.sh", srcs[4])
         for ref in ("65.77", "55.56", "63.00", "49.00", "60.03", "49.24", "eval_5modes", "benchmark.txt",
                     "RouterAlign", "synth_acc", "summary_ina_20tasks.md", "summary_ina_20tasks.json",
