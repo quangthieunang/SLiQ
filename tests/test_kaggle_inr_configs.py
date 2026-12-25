@@ -29,6 +29,7 @@ BASE, FP32, ARGMAX, BIT2 = ("qkd_paper_ca_kaggle", "stiefel_c3a_fp32_kaggle",
                             "stiefel_c3a_fp32_argmax_kaggle", "stiefel_c3a_2bit_kaggle")
 INR_CFGS = [BASE, FP32, ARGMAX, BIT2]
 ARGMAX_RF = "stiefel_c3a_fp32_argmax_rf_kaggle"      # ARGMAX + router frozen during adapter training
+RF_HARD = "stiefel_c3a_fp32_argmax_rf_hard_kaggle"   # ARGMAX_RF + hard top-1 KD teacher
 BASE_TA = {s: f"qkd_paper_ca_ta_s{s}_kaggle" for s in (1993, 1994, 1995)}   # 3-seed baseline, CA source of C3a
 # the only keys an ImageNet-R config may change w.r.t. its verified CUB counterpart
 INR_DELTA = {"prefix", "_note", "dataset", "batch_size", "weight_decay", "use_amp", "benchmark_inference",
@@ -131,6 +132,23 @@ class InrConfigTests(unittest.TestCase):
         self.assertIs(c["router_freeze_in_adapter_training"], True)
         self.assertEqual((c["save_ca_stats"], c["ca_feature_source"]), ("none", "trained_adapter"))
         self.assertNotIn("router_freeze_in_adapter_training", ref)          # finished runs stay reproducible
+
+    def test_hard_teacher_config_differs_only_in_the_teacher(self):
+        from backbone import vit_quan_adapter as vq
+        from models.quan_adapter import Learner
+        c, ref = _inr(RF_HARD), _inr(ARGMAX_RF)
+        self.assertEqual(kc._diff(c, ref), {"prefix", "_note", "teacher_routing"})
+        self.assertEqual((c["teacher_routing"], c["inference_routing"]), ("argmax", "argmax"))
+        self.assertNotIn("teacher_routing", ref)
+        # JSON -> inc_net -> backbone, and the default of every older config
+        with mock.patch.object(vq, "vit_base_patch16_224_in21k_quan_adapter", _fake_vit):
+            for name, want in ((RF_HARD, "argmax"), (ARGMAX_RF, "soft")):
+                args = _inr(name)
+                args.update({"exp": "t", "nb_classes": 200, "nb_tasks": 10, "seed": 0,
+                             "device": [torch.device("cpu")], "config": name})
+                learner = Learner(args)
+                self.assertEqual((learner.teacher_routing, learner._network.backbone.teacher_routing), (want, want))
+                self.assertTrue(learner.router_freeze_in_adapter_training)
 
     def test_storage_and_argmax_flags(self):
         for name in INR_CFGS:
@@ -655,15 +673,16 @@ class InrScriptTests(unittest.TestCase):
         self.assertIn("inr_qkd_paper_ca_ta_s7", os.listdir(out))
 
     def test_router_freeze_pairs(self):
-        for pair, seeds in (("c3a_rf_12", (1993, 1994)), ("c3a_rf_3", (1995,))):
+        for pair, cfg, seeds in (("c3a_rf_12", ARGMAX_RF, (1993, 1994)), ("c3a_rf_3", ARGMAX_RF, (1995,)),
+                                 ("c3a_rf_hard_s1994", RF_HARD, (1994,))):
             r, out, calls, _ = self._run("--pair", pair)
             self.assertEqual(r.returncode, 0, r.stderr[-1500:])
             self.assertEqual(sorted(d for d in os.listdir(out) if os.path.isdir(os.path.join(out, d))),
-                             [f"inr_{ARGMAX_RF}_s{s}" for s in seeds])
+                             [f"inr_{cfg}_s{s}" for s in seeds])
             mains = self._calls(calls, " main.py ")
             self.assertEqual(len(mains), len(seeds))
             for gpu, seed in enumerate(seeds):
-                self.assertTrue(any(l.startswith(f"CVD={gpu} ") and f"exps/inr/{ARGMAX_RF}.json" in l
+                self.assertTrue(any(l.startswith(f"CVD={gpu} ") and f"exps/inr/{cfg}.json" in l
                                     and f"--seed {seed}" in l for l in mains), mains)
             self.assertTrue(all("--inference-routing argmax" in l
                                 for l in self._calls(calls, "benchmark_checkpoints.py")))
@@ -738,11 +757,12 @@ class InrNotebookTests(unittest.TestCase):
             keep = [n for n in ast.parse(src).body if isinstance(n, ast.Assign)
                     and any(isinstance(t, ast.Name) and t.id in names for t in n.targets)]
             exec(compile(ast.Module(body=keep, type_ignores=[]), "notebook", "exec"), ns)
-        self.assertEqual(set(ns["PAIR_HOURS"]), {"c3a_rf_12", "c3a_rf_3", "base_12", "base_3"})
+        self.assertEqual(set(ns["PAIR_HOURS"]), {"c3a_rf_hard_s1994", "c3a_rf_12", "c3a_rf_3", "base_12", "base_3"})
         self.assertIn(ns["PAIR"], {"", *ns["PAIR_HOURS"]})
         self.assertIn('"--pair", PAIR', srcs[4])
         self.assertIn("inr_qkd_paper_ca_ta", srcs[5])
         self.assertIn(f"inr_{ARGMAX_RF}", srcs[5])
+        self.assertIn(f"inr_{RF_HARD}", srcs[5])
         self.assertLessEqual(set(ns["RUN_SESSIONS"]), set(ns["SESSIONS"]))
         jobs = [j for cfg0, seed0, cfg1, seed1, _ in ns["SESSIONS"].values() for j in ((cfg0, seed0), (cfg1, seed1))]
         base, c3a = "exps/inr/qkd_paper_ca_kaggle.json", "exps/inr/stiefel_c3a_fp32_argmax_kaggle.json"

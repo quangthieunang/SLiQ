@@ -52,6 +52,8 @@ def get_backbone(args, pretrained=False):
                 use_lie_algebra_fusion=args.get("use_lie_algebra_fusion", False),
                 use_lie_fusion_eval=args.get("use_lie_fusion_eval", False),
                 lie_detach_alpha=args.get("lie_detach_alpha", False),
+                # "soft": KD teacher Lie-fused with alpha; "argmax": the router's top-1 adapter
+                teacher_routing=args.get("teacher_routing", "soft"),
                 use_amp=args.get("use_amp", False),
                 use_dynamic_k=args.get("use_dynamic_k", False),
                 dynamic_k_metric=args.get("dynamic_k_metric", "spectral_energy"),

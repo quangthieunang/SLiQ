@@ -253,6 +253,7 @@ reproduce the original behaviour; the last column gives the value in
 | `use_lie_algebra_fusion` | `false` | Single-pass fused KD teacher (supports `training_routing="historical_only"` only). | `true` |
 | `use_lie_fusion_eval` | `false` | Single-pass fused adapter at evaluation. | `true` |
 | `lie_detach_alpha` | `false` | Stop the KD gradient into the routing weights. | `true` |
+| `teacher_routing` | `"soft"` | KD teacher in training: `"soft"` Lie-fuses the old adapters with `α`; `"argmax"` uses the router's top-1 frozen adapter, as `inference_routing="argmax"` does (requires `use_lie_algebra_fusion` and `router_freeze_in_adapter_training`). | `"soft"` (`"argmax"` in `exps/inr/stiefel_c3a_fp32_argmax_rf_hard_kaggle.json`, experimental) |
 | `inference_routing` | `"weighted_fusion"` | `"argmax"` uses only the top-1 task adapter. | `"weighted_fusion"` |
 | `use_adaptive_bit_loading` | `false` | 1–2 bit packed history (`quant_bits` 2, `quant_mode` `"qat"` or `"post_task"`). | `false` (`true` in the 2-bit config) |
 | `use_dynamic_k` | `false` | Per-task `K'` selection (experimental; keep `false`). | `false` |

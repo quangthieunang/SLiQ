@@ -152,6 +152,12 @@ class Learner(BaseLearner):
                 self.router_alignment and self.use_svd_free_qgtm):
             raise ValueError("router_freeze_in_adapter_training=True requires router_alignment=True "
                              "and use_svd_free_qgtm=True (nothing else would train the router)")
+        # KD teacher: "soft" = alpha-weighted Lie fusion, "argmax" = the router's top-1 frozen
+        # adapter, as inference_routing="argmax".  A hard choice has no gradient, so the router
+        # must be the aligned one, kept fixed.
+        self.teacher_routing = args.get("teacher_routing", "soft")
+        if self.teacher_routing == "argmax" and not self.router_freeze_in_adapter_training:
+            raise ValueError("teacher_routing='argmax' requires router_freeze_in_adapter_training=True")
         uses_ref = bool(args.get("router_center_features", False)
                         or args.get("router_use_proto_affinity", False))
         if (self.router_alignment or uses_ref) and not self.use_svd_free_qgtm:
@@ -309,7 +315,8 @@ class Learner(BaseLearner):
         scheduler = self.get_scheduler(optimizer)
         if self.paper_qkd:
             logging.info(f"training_routing={self._network.backbone.training_routing} "
-                         f"use_svd_free_qgtm={self.use_svd_free_qgtm}")
+                         f"use_svd_free_qgtm={self.use_svd_free_qgtm} "
+                         f"teacher_routing={self.teacher_routing}")
             audit = count_parameters_breakdown(self._network.backbone, optimizer)
             router = getattr(self._network.backbone, "svd_free_qgtm", None)
             if router is not None:
@@ -366,6 +373,7 @@ class Learner(BaseLearner):
         params = [p for p in self._network.backbone.svd_free_qgtm.parameters() if p.requires_grad]
         for p in params:
             p.requires_grad_(False)
+            p.grad = None                  # left over from RouterAlign; QGTM_grad then logs 0
         logging.info("[Task %d] router frozen during adapter training (%d parameters)",
                      self._cur_task, sum(p.numel() for p in params))
         return params

@@ -744,6 +744,11 @@ class VisionTransformer(nn.Module):
             self.use_lie_algebra_fusion if self.use_lie_fusion_eval is None
             else self.use_lie_fusion_eval)
         self.lie_detach_alpha = bool(tuning_config.get('lie_detach_alpha', False))
+        self.teacher_routing = tuning_config.get('teacher_routing', 'soft')
+        if self.teacher_routing not in ('soft', 'argmax'):
+            raise ValueError(f"unknown teacher_routing: {self.teacher_routing!r} (soft | argmax)")
+        if self.teacher_routing == 'argmax' and not self.use_lie_algebra_fusion:
+            raise ValueError("teacher_routing='argmax' requires use_lie_algebra_fusion=True")
         self.use_lie_fusion = self.use_lie_algebra_fusion or self.use_lie_fusion_eval
         # eval + inference_routing='argmax' on the Lie-fusion path: read the cached (U, V, lam)
         # of the selected task instead of Lie-fusing a one-hot alpha (Taylor + QR per layer)
@@ -1344,8 +1349,43 @@ class VisionTransformer(nn.Module):
         ]
         return self._features_from_embedded(embedded, layers)
 
+    @torch.no_grad()
+    def _argmax_teacher(self, embedded, routing_features):
+        """TIKD teacher = the one frozen adapter the router ranks first, per sample.
+
+        Same ``h_ref``, scores and cached (U, V, lam) as ``inference_routing='argmax'``;
+        ``argmax_fast_path=False`` Lie-fuses the one-hot alpha instead (reference path).
+        Returns (scores, one-hot alpha, teacher features), all without a graph.
+        """
+        n_old = len(self.adapter_list)
+        if self.router_feature_source == 'backbone':
+            sample_features = routing_features
+        elif self.argmax_fast_path:
+            sample_features = self.forward_with_selected_task(
+                embedded, torch.zeros(embedded.shape[0], dtype=torch.long))
+        else:
+            sample_features = self._features_from_embedded(embedded, self.adapter_list[0])
+        scores, alpha = self._paper_task_weights(sample_features, self._historical_pool(n_old))
+        selected = alpha.argmax(dim=-1)
+        one_hot = torch.nn.functional.one_hot(selected, n_old).to(alpha.dtype)
+        z_teacher = (self.forward_with_selected_task(embedded, selected) if self.argmax_fast_path
+                     else self.forward_with_lie_fusion(embedded, one_hot))
+        return scores, one_hot, z_teacher
+
     def _lie_train_tail(self, embedded, result, routing_features):
         """TIKD teacher branch via a single fused ViT pass (T_old -> O(1))."""
+        if self.teacher_routing == 'argmax':
+            scores, alpha, z_teacher = self._argmax_teacher(embedded, routing_features)
+            with torch.no_grad():
+                teacher_logits = self.head(z_teacher)
+            result.update({
+                'task_scores': scores,
+                'task_alpha': alpha,                   # one-hot: H(alpha) = 0, no gradient
+                'teacher_alpha': alpha.new_ones(alpha.shape[0], 1),
+                'teacher_logits': teacher_logits.unsqueeze(1),
+                'teacher_features': z_teacher,
+            })
+            return result
         n_old = len(self.adapter_list)
         if self.router_feature_source == 'backbone':
             sample_features = routing_features

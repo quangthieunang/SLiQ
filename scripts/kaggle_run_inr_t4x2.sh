@@ -19,6 +19,8 @@
 #   c3a_rf_12     GPU0 = stiefel_c3a_fp32_argmax_rf_kaggle.json s1993 || GPU1 = same config s1994
 #   c3a_rf_3      GPU0 only = stiefel_c3a_fp32_argmax_rf_kaggle.json s1995
 #                 (C3a argmax with the router frozen during adapter training)
+#   c3a_rf_hard_s1994   GPU0 only = stiefel_c3a_fp32_argmax_rf_hard_kaggle.json s1994
+#                 (router frozen + teacher_routing=argmax: hard top-1 KD teacher)
 # --seed0 / --seed1 (env SEED0 / SEED1) override the seed of each GPU; --save-ca-stats (env
 # SAVE_CA_STATS) overrides the configs' save_ca_stats ("separate" in exps/inr; "none" = smallest
 # output).  Explicit CFG_GPU0 / CFG_GPU1 paths override the pair.  AMP is ON by default
@@ -55,7 +57,7 @@ while [ $# -gt 0 ]; do
     --seed1=*) SEED1="${1#--seed1=}" ;;
     --save-ca-stats) shift; SAVE_CA_STATS="${1:-}" ;;
     --save-ca-stats=*) SAVE_CA_STATS="${1#--save-ca-stats=}" ;;
-    -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,37p' "$0"; exit 0 ;;
     *) POS+=("$1") ;;
   esac
   shift
@@ -76,7 +78,8 @@ case "$PAIR" in
   c3a_rf_12)   DEF0=$D/stiefel_c3a_fp32_argmax_rf_kaggle.json; DEF1=$D/stiefel_c3a_fp32_argmax_rf_kaggle.json
                PSEED0=1993; PSEED1=1994 ;;
   c3a_rf_3)    DEF0=$D/stiefel_c3a_fp32_argmax_rf_kaggle.json; DEF1=""; PSEED0=1995 ;;
-  *) echo "unknown pair: '$PAIR' (1 | 2 | 3 | argmax | multiseed_a | multiseed_b | base_s1995 | base_12 | base_3 | c3a_rf_12 | c3a_rf_3)" >&2; exit 2 ;;
+  c3a_rf_hard_s1994) DEF0=$D/stiefel_c3a_fp32_argmax_rf_hard_kaggle.json; DEF1=""; PSEED0=1994 ;;
+  *) echo "unknown pair: '$PAIR' (1 | 2 | 3 | argmax | multiseed_a | multiseed_b | base_s1995 | base_12 | base_3 | c3a_rf_12 | c3a_rf_3 | c3a_rf_hard_s1994)" >&2; exit 2 ;;
 esac
 CFG_GPU0="${POS[0]:-$DEF0}"
 CFG_GPU1="${POS[1]:-$DEF1}"
