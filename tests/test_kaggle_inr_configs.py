@@ -738,10 +738,11 @@ class InrNotebookTests(unittest.TestCase):
             keep = [n for n in ast.parse(src).body if isinstance(n, ast.Assign)
                     and any(isinstance(t, ast.Name) and t.id in names for t in n.targets)]
             exec(compile(ast.Module(body=keep, type_ignores=[]), "notebook", "exec"), ns)
-        self.assertEqual(set(ns["PAIR_HOURS"]), {"base_12", "base_3"})
+        self.assertEqual(set(ns["PAIR_HOURS"]), {"c3a_rf_12", "c3a_rf_3", "base_12", "base_3"})
         self.assertIn(ns["PAIR"], {"", *ns["PAIR_HOURS"]})
         self.assertIn('"--pair", PAIR', srcs[4])
         self.assertIn("inr_qkd_paper_ca_ta", srcs[5])
+        self.assertIn(f"inr_{ARGMAX_RF}", srcs[5])
         self.assertLessEqual(set(ns["RUN_SESSIONS"]), set(ns["SESSIONS"]))
         jobs = [j for cfg0, seed0, cfg1, seed1, _ in ns["SESSIONS"].values() for j in ((cfg0, seed0), (cfg1, seed1))]
         base, c3a = "exps/inr/qkd_paper_ca_kaggle.json", "exps/inr/stiefel_c3a_fp32_argmax_kaggle.json"
