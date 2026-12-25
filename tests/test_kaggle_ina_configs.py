@@ -667,7 +667,7 @@ class InaNotebookTests(unittest.TestCase):
         self.assertIn('REPO_BRANCH = "main"', srcs[1])
         self.assertIn("REPO_INPUT_DIR", srcs[1])
         self.assertIn("scripts/prepare_ina_kaggle.py", srcs[2])
-        self.assertIn("DOWNLOAD = False", srcs[2])
+        self.assertIn("DOWNLOAD = True", srcs[2])
         self.assertIn("IMAGENETA_DATA_DIR", srcs[2])
         self.assertIn("min_train_per_class", srcs[2])
         self.assertIn('"discover"', srcs[3])

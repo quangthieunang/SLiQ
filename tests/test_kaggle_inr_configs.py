@@ -727,7 +727,7 @@ class InrNotebookTests(unittest.TestCase):
             ast.parse("\n".join("pass" if l.lstrip().startswith(("!", "%")) else l for l in src.splitlines()),
                       filename=f"cell{i}")
         self.assertIn("scripts/prepare_inr_kaggle.py", srcs[2])
-        self.assertIn("DOWNLOAD = False", srcs[2])
+        self.assertIn("DOWNLOAD = True", srcs[2])
         self.assertIn("IMAGENETR_DATA_DIR", srcs[2])
         self.assertIn("split_meta.json", srcs[2])
         self.assertIn('"discover"', srcs[3])
