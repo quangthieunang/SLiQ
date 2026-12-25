@@ -28,6 +28,7 @@ REPO = ks.REPO
 BASE, FP32, ARGMAX, BIT2 = ("qkd_paper_ca_kaggle", "stiefel_c3a_fp32_kaggle",
                             "stiefel_c3a_fp32_argmax_kaggle", "stiefel_c3a_2bit_kaggle")
 INR_CFGS = [BASE, FP32, ARGMAX, BIT2]
+ARGMAX_RF = "stiefel_c3a_fp32_argmax_rf_kaggle"      # ARGMAX + router frozen during adapter training
 BASE_TA = {s: f"qkd_paper_ca_ta_s{s}_kaggle" for s in (1993, 1994, 1995)}   # 3-seed baseline, CA source of C3a
 # the only keys an ImageNet-R config may change w.r.t. its verified CUB counterpart
 INR_DELTA = {"prefix", "_note", "dataset", "batch_size", "weight_decay", "use_amp", "benchmark_inference",
@@ -123,6 +124,13 @@ class InrConfigTests(unittest.TestCase):
             for key in ("classifier_alignment", "ca_cov_offload", "use_amp"):
                 self.assertIs(c[key], True, key)
                 self.assertEqual(c[key], c3a[key], key)
+
+    def test_router_freeze_config_differs_only_in_the_freeze(self):
+        c, ref = _inr(ARGMAX_RF), _inr(ARGMAX)
+        self.assertEqual(kc._diff(c, ref), {"prefix", "_note", "save_ca_stats", "router_freeze_in_adapter_training"})
+        self.assertIs(c["router_freeze_in_adapter_training"], True)
+        self.assertEqual((c["save_ca_stats"], c["ca_feature_source"]), ("none", "trained_adapter"))
+        self.assertNotIn("router_freeze_in_adapter_training", ref)          # finished runs stay reproducible
 
     def test_storage_and_argmax_flags(self):
         for name in INR_CFGS:
@@ -645,6 +653,20 @@ class InrScriptTests(unittest.TestCase):
         r, out, _, _ = self._run("--pair", "base_3", "--seed0", "7")
         self.assertEqual(r.returncode, 0, r.stderr[-1500:])
         self.assertIn("inr_qkd_paper_ca_ta_s7", os.listdir(out))
+
+    def test_router_freeze_pairs(self):
+        for pair, seeds in (("c3a_rf_12", (1993, 1994)), ("c3a_rf_3", (1995,))):
+            r, out, calls, _ = self._run("--pair", pair)
+            self.assertEqual(r.returncode, 0, r.stderr[-1500:])
+            self.assertEqual(sorted(d for d in os.listdir(out) if os.path.isdir(os.path.join(out, d))),
+                             [f"inr_{ARGMAX_RF}_s{s}" for s in seeds])
+            mains = self._calls(calls, " main.py ")
+            self.assertEqual(len(mains), len(seeds))
+            for gpu, seed in enumerate(seeds):
+                self.assertTrue(any(l.startswith(f"CVD={gpu} ") and f"exps/inr/{ARGMAX_RF}.json" in l
+                                    and f"--seed {seed}" in l for l in mains), mains)
+            self.assertTrue(all("--inference-routing argmax" in l
+                                for l in self._calls(calls, "benchmark_checkpoints.py")))
 
     def test_single_gpu_base_s1995_and_split_meta(self):
         tmp = _tmp.tmpdir(self)

@@ -249,6 +249,7 @@ reproduce the original behaviour; the last column gives the value in
 | `router_use_proto_affinity` | `false` | Add affinity to stored class prototypes as router inputs. | `true` |
 | `router_learnable_temp` | `false` | Learn `τ` (initial `router_init_temp`, default `0.1`, clamped to `[0.02, 2]`). | `true` |
 | `router_alignment` | `false` | Router-only alignment after each task (`router_align_epochs` 10, `router_align_lr` 0.01, `router_align_samples_per_class` 16). | `true` |
+| `router_freeze_in_adapter_training` | `false` | Keep the aligned router fixed while the next adapter trains (requires `router_alignment`). With `lie_detach_alpha` the router would otherwise receive only the entropy gradient, which undoes the alignment. | `false` (`true` in `exps/inr/stiefel_c3a_fp32_argmax_rf_kaggle.json`, experimental) |
 | `use_lie_algebra_fusion` | `false` | Single-pass fused KD teacher (supports `training_routing="historical_only"` only). | `true` |
 | `use_lie_fusion_eval` | `false` | Single-pass fused adapter at evaluation. | `true` |
 | `lie_detach_alpha` | `false` | Stop the KD gradient into the routing weights. | `true` |

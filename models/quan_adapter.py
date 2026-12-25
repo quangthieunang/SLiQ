@@ -143,6 +143,15 @@ class Learner(BaseLearner):
         self.router_align_lr = float(args.get("router_align_lr", 0.01))
         self.router_align_samples_per_class = int(args.get("router_align_samples_per_class", 16))
         self.router_align_batch_size = int(args.get("router_align_batch_size", 64))
+        # With lie_detach_alpha the KD term gives the router no gradient, so adapter training
+        # updates it with lambda_sparse * H(alpha) alone: confident, whatever the task.
+        # True keeps the aligned router untouched until the next RouterAlign.
+        self.router_freeze_in_adapter_training = bool(
+            args.get("router_freeze_in_adapter_training", False))
+        if self.router_freeze_in_adapter_training and not (
+                self.router_alignment and self.use_svd_free_qgtm):
+            raise ValueError("router_freeze_in_adapter_training=True requires router_alignment=True "
+                             "and use_svd_free_qgtm=True (nothing else would train the router)")
         uses_ref = bool(args.get("router_center_features", False)
                         or args.get("router_use_proto_affinity", False))
         if (self.router_alignment or uses_ref) and not self.use_svd_free_qgtm:
@@ -295,6 +304,7 @@ class Learner(BaseLearner):
                              f"selected_K'={info.get('selected_k')}")
         # 阶段1: 训练adapter
         logging.info(f"Stage 1: Training Adapter for Task {self._cur_task}")
+        frozen_router = self._freeze_router_for_adapter_training()   # before the optimizer groups
         optimizer = self.get_optimizer(self._network.backbone)
         scheduler = self.get_scheduler(optimizer)
         if self.paper_qkd:
@@ -311,6 +321,8 @@ class Learner(BaseLearner):
 
         adapter_start_time = time.time()
         self._init_train(train_loader, test_loader, optimizer, scheduler)
+        for p in frozen_router:
+            p.requires_grad_(True)
         adapter_end_time = time.time()
         adapter_time = adapter_end_time - adapter_start_time
 
@@ -346,6 +358,18 @@ class Learner(BaseLearner):
         logging.info(f"  Peak Memory (Training): {peak_memory_train:.3f} GB")
         logging.info("=" * 60)
     
+    def _freeze_router_for_adapter_training(self):
+        """Exclude the SVD-free router from adapter training; returns the parameters whose
+        ``requires_grad`` the caller restores (empty with the flag off)."""
+        if not self.router_freeze_in_adapter_training:
+            return []
+        params = [p for p in self._network.backbone.svd_free_qgtm.parameters() if p.requires_grad]
+        for p in params:
+            p.requires_grad_(False)
+        logging.info("[Task %d] router frozen during adapter training (%d parameters)",
+                     self._cur_task, sum(p.numel() for p in params))
+        return params
+
     def _post_task_alignment(self):
         """After the adapter is frozen: class statistics, router references, router
         alignment (T >= 2), then classifier alignment (T >= 2)."""
