@@ -10,12 +10,14 @@ parameter-efficient, quantum-inspired branches on top of the released QKD code:
    a 71-parameter SVD-free quantum router, single-pass Lie-algebra fusion of
    task adapters, and optional 1–2 bit compression of the frozen adapter history.
 
-**Headline result (CUB-200, 10 tasks, seed 1993).** The main recipe (**C3a**)
-matches the QKD baseline with classifier alignment in accuracy (final 89.01% vs
-89.18%; 89.35% vs 89.14% when the same checkpoints are evaluated with hard
-`argmax` routing), while using 16.1× fewer adapter parameters, 65.2× fewer router
-parameters, a constant training time per task, and lower inference latency at
-`T = 10`. See [Verified results](#verified-results).
+**Headline result (3 seeds, 3 benchmarks).** Against the QKD baseline with the same
+classifier alignment, the best C3a variant (**C3a rf-hard**) gains 2.00 points of
+final accuracy on ImageNet-A (58.38% vs 56.38%) and 1.01 points on ImageNet-R
+(78.28% vs 77.28%, not statistically significant), and is on par on CUB-200
+(89.38% vs 89.16%). It uses 16.1× fewer adapter parameters and 65.2× fewer router
+parameters, and single-image inference is 4.2–9.8× faster. On CUB-200 both methods
+stay below the accuracy reported in the QKD paper (90.12%). See
+[Verified results](#verified-results).
 
 Every new component is switched on by an explicit JSON flag. With all new flags
 at their defaults, the released baseline configs (`exps/*/quan_adapter.json`)
@@ -85,7 +87,7 @@ scripts/
 └── common.py               Shared helpers for the scripts
 tests/                      CPU unit tests (unittest)
 results/                    Compact CSV summaries of reported runs
-docs/                       Experiment report and QuanTA-QKD handoff notes
+docs/                       Benchmark ledger, experiment report and QuanTA-QKD handoff notes
 ```
 
 ## Installation and data
@@ -253,7 +255,7 @@ reproduce the original behaviour; the last column gives the value in
 | `use_lie_algebra_fusion` | `false` | Single-pass fused KD teacher (supports `training_routing="historical_only"` only). | `true` |
 | `use_lie_fusion_eval` | `false` | Single-pass fused adapter at evaluation. | `true` |
 | `lie_detach_alpha` | `false` | Stop the KD gradient into the routing weights. | `true` |
-| `teacher_routing` | `"soft"` | KD teacher in training: `"soft"` Lie-fuses the old adapters with `α`; `"argmax"` uses the router's top-1 frozen adapter, as `inference_routing="argmax"` does (requires `use_lie_algebra_fusion` and `router_freeze_in_adapter_training`). | `"soft"` (`"argmax"` in `exps/inr/stiefel_c3a_fp32_argmax_rf_hard_kaggle.json`, experimental) |
+| `teacher_routing` | `"soft"` | KD teacher in training: `"soft"` Lie-fuses the old adapters with `α`; `"argmax"` uses the router's top-1 frozen adapter, as `inference_routing="argmax"` does (requires `use_lie_algebra_fusion` and `router_freeze_in_adapter_training`). | `"soft"` (`"argmax"` in `exps/{cub,inr,ina}/stiefel_c3a_fp32_argmax_rf_hard_kaggle.json`, the C3a rf-hard recipe) |
 | `inference_routing` | `"weighted_fusion"` | `"argmax"` uses only the top-1 task adapter. | `"weighted_fusion"` |
 | `use_adaptive_bit_loading` | `false` | 1–2 bit packed history (`quant_bits` 2, `quant_mode` `"qat"` or `"post_task"`). | `false` (`true` in the 2-bit config) |
 | `use_dynamic_k` | `false` | Per-task `K'` selection (experimental; keep `false`). | `false` |
@@ -265,11 +267,73 @@ Other optimizer settings of C3a: `stiefel_lr` 0.01, `stiefel_wd` 0.0,
 `stiefel_B_lr_mult` 0.5. The baseline config `qkd_paper_ca_kaggle.json` uses the
 same QKD/CA hyperparameters with the bottleneck adapter and
 `ca_feature_source="trained_adapter"`, the CA source C3a uses. Baseline runs up to
-commit `034ef65`, including the verified results below, used `"legacy"`.
+commit `08092c1`, including the earlier seed-1993 run below, used `"legacy"`; the
+3-seed comparison uses `"trained_adapter"` for both methods.
 
 ## Verified results
 
-### CUB-200 B0-Inc20, 10 tasks (200 classes), seed 1993, commit `4c57270`
+### Three benchmarks, seeds 1993/1994/1995
+
+Both methods use the same splits, seeds and classifier-alignment source, so the
+comparison is paired. **Baseline** is the QKD baseline with classifier alignment;
+**C3a rf-hard** is C3a with `argmax` inference, a router that stays frozen while
+adapters train, and a hard top-1 KD teacher. Values are top-1 accuracy (%), mean ±
+sample standard deviation over three seeds.
+
+| Benchmark | Method | Final acc. (A_B) | Average acc. (Ā) | Forgetting | Routing acc. |
+|---|---|---:|---:|---:|---:|
+| CUB-200 B0-Inc20, 10 tasks | Baseline | 89.16 ± 0.20 | 92.68 ± 0.61 | 4.42 ± 0.23 | 9.93 ± 1.08 |
+| | C3a rf-hard | 89.38 ± 0.13 | 92.64 ± 0.59 | 4.15 ± 0.37 | 88.40 ± 0.79 |
+| | *QKD paper* | *90.12* | *93.54* | — | — |
+| ImageNet-R B0-Inc20, 10 tasks | Baseline | 77.28 ± 0.36 | 82.31 ± 0.22 | 4.85 ± 0.58 | 10.24 ± 0.75 |
+| | C3a rf-hard | **78.28 ± 0.82** | **83.04 ± 0.73** | 4.16 ± 0.50 | 77.31 ± 0.65 |
+| | *QKD paper* † | *77.67* | *81.79* | — | — |
+| ImageNet-A B0-Inc10, 20 tasks | Baseline | 56.38 ± 0.62 | 66.08 ± 2.64 | 10.46 ± 0.20 | 4.44 ± 1.10 |
+| | C3a rf-hard | **58.38 ± 0.73** | **67.66 ± 2.70** | 10.13 ± 0.39 | 55.20 ± 1.80 |
+| | *QKD paper* † | *55.56* | *65.77* | — | — |
+
+† Our ImageNet-R and ImageNet-A splits are 80/20 random splits, so the paper values
+on these two datasets are only indicative.
+
+| Benchmark | ΔA_B per seed (1993 / 1994 / 1995) | ΔA_B mean | Paired t-test |
+|---|---|---:|---:|
+| CUB-200 | +0.28 / +0.13 / +0.25 | +0.22 ± 0.08 | p = 0.041 |
+| ImageNet-R | +1.89 / +0.46 / +0.67 | +1.01 ± 0.77 | p = 0.152 |
+| ImageNet-A | +1.46 / +2.40 / +2.13 | +2.00 ± 0.48 | p = 0.019 |
+
+- **Accuracy.** C3a rf-hard has the higher final accuracy on every seed of all three
+  benchmarks. The gain is clear on ImageNet-A. On ImageNet-R it is not significant
+  with three seeds. On CUB-200 it is about 13 of 5,794 test images and average
+  accuracy does not improve, so treat CUB-200 as a tie.
+- **Routing.** The baseline router stays at chance level (10% for 10 tasks, 5% for
+  20 tasks), while the C3a router finds the right task for 55–88% of test images.
+
+| Cost after the last task (3-seed mean) | CUB-200: Baseline → C3a | ImageNet-R: Baseline → C3a | ImageNet-A: Baseline → C3a |
+|---|---:|---:|---:|
+| Adapter parameters, all tasks | 11,896,320 → 738,240 (16.1×) | 11,896,320 → 738,240 (16.1×) | 23,792,640 → 1,476,480 (16.1×) |
+| Router parameters | 4,632 → 71 (65.2×) | 4,632 → 71 (65.2×) | 4,632 → 71 (65.2×) |
+| Latency, batch 1 (ms/img) | 181.8 → 39.7 (4.58×) | 146.9 → 35.2 (4.18×) | 375.3 → 38.3 (9.80×) |
+| Latency, batch 32 (ms/batch) | 4,429 → 854 (5.19×) | 1,255 → 259 (4.85×) | 8,846 → 832 (10.63×) |
+| Training time, all tasks (h) | 2.90 → 1.77 (1.63×) | 3.65 → 2.56 (1.43×) | 5.21 → 1.87 (2.79×) |
+| Peak training VRAM (GB) | 3.27 → 3.11 | 1.80 → 1.67 | 3.49 → 3.14 |
+
+ImageNet-R ran with AMP and batch size 16, the other two in FP32 with batch size 32,
+so compare cost within a benchmark only. Training time leaves out evaluation and is
+approximate, because most sessions ran two jobs on one machine.
+
+Configs: `exps/{cub,inr,ina}/stiefel_c3a_fp32_argmax_rf_hard_kaggle.json` for C3a
+rf-hard; `exps/cub/qkd_paper_ca_ta_kaggle.json`, `exps/inr/qkd_paper_ca_ta_s{1993,1994,1995}_kaggle.json` and `exps/ina/qkd_paper_ca_kaggle.json` for the baseline. Commits: `f57efe3` (CUB-200), `9d21778`
+(ImageNet-R baseline), `d6d176b` (ImageNet-R C3a), `53277ae` (ImageNet-A).
+
+Per-seed results, all 5 inference modes, accuracy after every task and the older C3a
+variants are in [docs/BENCHMARK_RESULTS.md](docs/BENCHMARK_RESULTS.md).
+
+### Earlier run: CUB-200, 10 tasks, seed 1993, commit `4c57270`
+
+This run compares C3a with soft fusion against the baseline with the `"legacy"`
+classifier-alignment source. The 3-seed comparison above replaces it. Its 5-mode
+evaluation files were not kept, so the mode columns of Table A can no longer be
+re-checked against raw files.
 
 Both runs were trained at the same time on Kaggle 2× T4 (one GPU each, FP32,
 20 epochs per task) with `kaggle_run_cub_t4x2.sh --pair main`. Numbers are
@@ -348,11 +412,13 @@ and [results/cub_3task_summary.csv](results/cub_3task_summary.csv).
 
 ## Known limitations
 
-- **Scope.** The 10-task comparison covers one seed (1993) on CUB-200 only.
-  The `argmax` result (89.35%) was measured post hoc on the final T9
-  checkpoint; there is no 10-task average-accuracy curve with `argmax` yet.
-  C3a's default soft-fusion result is slightly below the baseline (final 89.01
-  vs 89.18, forgetting 4.28 vs 3.57).
+- **Scope.** The fair comparison covers three seeds on CUB-200, ImageNet-R and
+  ImageNet-A. CIFAR-100, VTAB and OmniBenchmark have not been run with the new
+  components. On ImageNet-R the accuracy gain is not statistically significant, and
+  on CUB-200 both methods are below the QKD paper (89.38 and 89.16 vs 90.12).
+- **Routing is still the main accuracy gap.** A perfect router (`oracle`) would
+  raise C3a rf-hard to 90.89 on CUB-200, 84.32 on ImageNet-R and 61.69 on
+  ImageNet-A.
 - **CA covariance storage.** The classifier-alignment covariances
   (`cls_cov` + `ref_cls_cov`, about 900 MiB in C3a) dominate the full checkpoint
   (911 MB vs 526 MB) and are the likely cause of the +0.2 GB peak VRAM; they
@@ -367,9 +433,8 @@ and [results/cub_3task_summary.csv](results/cub_3task_summary.csv).
   configs instead.
 - **CUDA only.** `main.py` needs a CUDA GPU, because the learner calls
   `torch.cuda` memory and timing APIs without a device check.
-- **Not yet run:** AMP is implemented and unit-tested but no reported run used
-  it; the CIFAR-100 Quantum-PEFT configs and the other benchmarks have not been
-  run with the new components; QuanTA still uses the single baseline optimizer
+- **AMP and QuanTA.** Only the ImageNet-R runs used AMP; there is no AMP vs FP32
+  comparison on the same benchmark. QuanTA still uses the single baseline optimizer
   (`CompositeOptimizer` applies to `stiefel_taylor` only).
 
 ## Collaboration rules
