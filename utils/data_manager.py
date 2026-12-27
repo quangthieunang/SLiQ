@@ -218,7 +218,7 @@ def _get_idata(dataset_name, args=None):
     if name == "cifar10":
         return iCIFAR10()
     elif name == "cifar100":
-        return iCIFAR100()
+        return iCIFAR100(args)
     elif name == "imagenet1000":
         return iImageNet1000()
     elif name == "imagenet100":

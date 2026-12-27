@@ -56,9 +56,14 @@ class iCIFAR100(iData):
 
     class_order = np.arange(100).tolist()
 
+    def __init__(self, args=None):
+        super().__init__()
+        self.args = args
+
     def download_data(self):
-        train_dataset = datasets.cifar.CIFAR100("/datasets", train=True, download=True)
-        test_dataset = datasets.cifar.CIFAR100("/datasets", train=False, download=True)
+        root = cifar100_root(self.args)
+        train_dataset = datasets.cifar.CIFAR100(root, train=True, download=True)
+        test_dataset = datasets.cifar.CIFAR100(root, train=False, download=True)
         self.train_data, self.train_targets = train_dataset.data, np.array(
             train_dataset.targets
         )
@@ -138,8 +143,9 @@ class iCIFAR224(iData):
         self.class_order = np.arange(100).tolist()
 
     def download_data(self):
-        train_dataset = datasets.cifar.CIFAR100("/datasets", train=True, download=True)
-        test_dataset = datasets.cifar.CIFAR100("/datasets", train=False, download=True)
+        root = cifar100_root(self.args)
+        train_dataset = datasets.cifar.CIFAR100(root, train=True, download=True)
+        test_dataset = datasets.cifar.CIFAR100(root, train=False, download=True)
         self.train_data, self.train_targets = train_dataset.data, np.array(
             train_dataset.targets
         )
@@ -286,6 +292,11 @@ def resolve_data_dir(args, key, env_var, default):
     return os.environ.get(env_var) or default
 
 
+def cifar100_root(args):
+    """Folder holding ``cifar-100-python/``: data_path / --data-path > $CIFAR_DATA_DIR > legacy /datasets."""
+    return resolve_data_dir(args, "data_path", "CIFAR_DATA_DIR", "/datasets")
+
+
 class CUB(iData):
     use_path = True
 
@@ -378,9 +389,15 @@ class vtab(iData):
         self.class_order = np.arange(50).tolist()
 
     def download_data(self):
-        # assert 0, "You should specify the folder of your dataset"
-        train_dir = "/datasets/vtab-cil/vtab/train/"
-        test_dir = "/datasets/vtab-cil/vtab/test/"
+        # config data_path / --data-path > $VTAB_DATA_DIR > legacy /datasets/vtab-cil/vtab
+        root = resolve_data_dir(self.args, "data_path", "VTAB_DATA_DIR", "/datasets/vtab-cil/vtab")
+        train_dir = os.path.join(root, "train")
+        test_dir = os.path.join(root, "test")
+        for d in (train_dir, test_dir):
+            if not os.path.isdir(d):
+                raise FileNotFoundError(
+                    f"VTAB folder not found: {d} (set data_path in the config or VTAB_DATA_DIR; "
+                    "run scripts/prepare_vtab_kaggle.py on Kaggle)")
 
         train_dset = datasets.ImageFolder(train_dir)
         test_dset = datasets.ImageFolder(test_dir)
