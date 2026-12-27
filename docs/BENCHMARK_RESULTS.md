@@ -303,6 +303,14 @@ logs-only copy of the session with the same name.
 | `ina__b0-inc10-20t__base-ta_vs_c3a-rf-hard__s1993__fp32__53277ae_v2.zip` | logs and eval only | `eab54227a16e` |
 | `ina__b0-inc10-20t__c3a-rf-hard__s1994-1995__fp32__53277ae.zip` | full session (with .pt) | `df2e874a878e` |
 | `ina__b0-inc10-20t__c3a-rf-hard__s1994-1995__fp32__53277ae_v2.zip` | logs and eval only | `0ed160bd81d1` |
+| `inr__b0-inc20-10t__base-ta__s1993-1994__amp__9d21778.zip` | full session (with .pt) | `52ffd8523556` |
+| `inr__b0-inc20-10t__base-ta__s1995__amp__9d21778.zip` | full session (with .pt) | `ecaf08e4f463` |
+| `inr__b0-inc20-10t__c3a-rf-hard__s1993-1995__amp__d6d176b.zip` | full session (with .pt) | `5137b955c166` |
+| `inr__b0-inc20-10t__c3a-rf-hard__s1994__amp__d6d176b.zip` | full session (with .pt) | `e51a478399ab` |
 
-The ImageNet-R runs, the CUB-200 `Baseline-legacy` and `C3a soft` runs, and the
-4-task runs have no archive; only their extracted result folders were kept.
+Seeds in a name are a list, not a range: `s1993-1995` holds seeds 1993 and 1995.
+The ImageNet-R archives were zipped later from the extracted session folders.
+
+The ImageNet-R runs other than `Baseline-TA` and `C3a rf-hard`, the CUB-200
+`Baseline-legacy` and `C3a soft` runs, and the 4-task runs have no archive; only
+their extracted result folders were kept.
