@@ -655,6 +655,45 @@ logs-only copy of the session with the same name.
 Seeds in a name are a list, not a range: `s1993-1995` holds seeds 1993 and 1995.
 The ImageNet-R archives were zipped later from the extracted session folders.
 
-The ImageNet-R runs other than `Baseline-TA` and `C3a rf-hard`, the CUB-200
-`Baseline-legacy` and `C3a soft` runs, and the 4-task runs have no archive; only
-their extracted result folders were kept.
+Of the T4 runs, the ImageNet-R runs other than `Baseline-TA` and `C3a rf-hard`, the
+CUB-200 `Baseline-legacy` and `C3a soft` runs, and the 4-task runs have no archive;
+only their extracted result folders were kept.
+
+### RTX 4090 sessions (commit `5464133`)
+
+These 26 archives hold all 51 RTX 4090 runs and the soft fusion results (E1). Every
+file matched its SHA-256 after it was copied off the training machine. `MANIFEST.csv`,
+stored with them, has the full SHA-256 and the run folders in each archive.
+`scripts/run_local.sh` lists what each session runs.
+
+| Session | Archive | Content | SHA-256 (first 12) |
+|---|---|---|---|
+| K1 | `inr__b0-inc20-10t__c3a-rf-hard_vs_c3a-argmax__s1993__amp__5464133.zip` | full session (with .pt) | `bf99a3670841` |
+| K2 | `cub200__b0-inc20-10t__c3a-rf-hard_vs_c3a-argmax__s1993__fp32__5464133.zip` | full session (with .pt) | `d31c4f7edb4d` |
+| R1 | `inr__b0-inc20-10t__rf-hard-no-qr_vs_c3a-no-detach__s1993__amp__5464133.zip` | full session (with .pt) | `55a269637a51` |
+| R2 | `inr__b0-inc20-10t__rf-hard-router-quantum-spectral-only_vs_rf-hard-router-quantum-proto-only__s1993__amp__5464133.zip` | full session (with .pt) | `049433d432cc` |
+| R3 | `inr__b0-inc20-10t__rf-hard-router-proto-cosine_vs_rf-hard-router-linear__s1993__amp__5464133.zip` | full session (with .pt) | `b68287ceb3f0` |
+| R4 | `inr__b0-inc20-10t__rf-hard-router-mlp_vs_rf-hard-router-attention__s1993__amp__5464133.zip` | full session (with .pt) | `9d1ef3b473b9` |
+| C1 | `cub200__b0-inc20-10t__rf-hard-no-qr_vs_rf-hard-spectral-only__s1993__fp32__5464133.zip` | full session (with .pt) | `25bd13aa5d5d` |
+| C2 | `cub200__b0-inc20-10t__c3a-no-detach_vs_rf-soft__s1993__fp32__5464133.zip` | full session (with .pt) | `bcd2ad6e3767` |
+| K3 | `inr__b0-inc20-10t__c3a-rf-hard__s1994-1995__amp__5464133.zip` | full session (with .pt) | `bad362f65ff5` |
+| R5 | `inr__b0-inc20-10t__rf-hard-router-proto-cosine__s1994-1995__amp__5464133.zip` | full session (with .pt) | `7c7b24341ac9` |
+| R6 | `inr__b0-inc20-10t__rf-hard-router-mlp__s1994-1995__amp__5464133.zip` | full session (with .pt) | `ba80929f9199` |
+| V1 | `vtab__b0-inc10-5t__base-ta_vs_c3a-rf-hard__s1993-1994-1995__fp32__5464133.zip` | full session (with .pt) | `2c9c6de32be3` |
+| F1 | `cifar100__b0-inc10-10t__base-ta_vs_c3a-rf-hard__s1993__amp__5464133.zip` | full session (with .pt) | `803b793900aa` |
+| F2 | `cifar100__b0-inc10-10t__base-ta__s1994-1995__amp__5464133.zip` | full session (with .pt) | `4fa43d2b0ad6` |
+| F3 | `cifar100__b0-inc10-10t__c3a-rf-hard__s1994-1995__amp__5464133.zip` | full session (with .pt) | `b0abc6a53a80` |
+| E1 | `inr__b0-inc20-10t__c3a-rf-hard-soft-eval__s1993-1994-1995__amp__5464133.zip` | logs and eval only | `ffe7a6d9b04d` |
+| E1 | `cub200__b0-inc20-10t__c3a-rf-hard-soft-eval__s1993__fp32__5464133.zip` | logs and eval only | `a68203c3b78c` |
+| K4 | `cub200__b0-inc20-10t__base-ta__s1993__fp32__5464133.zip` | full session (with .pt) | `e3b901ba6fba` |
+| L1 | `cifar100__b50-inc10-6t__b50-base-ta_vs_b50-rf-hard__s1993__amp__5464133.zip` | full session (with .pt) | `aec11233a107` |
+| L2 | `cub200__b40-inc40-5t__b40-base-ta_vs_b40-rf-hard__s1993__fp32__5464133.zip` | full session (with .pt) | `7f587ea73092` |
+| S1 | `cub200__b0-inc20-10t__rf-hard-rank2_vs_rf-hard-rank8__s1993__fp32__5464133.zip` | full session (with .pt) | `a5c1b118db36` |
+| S2 | `cub200__b0-inc20-10t__rf-hard-taylor2_vs_rf-hard-taylor3__s1993__fp32__5464133.zip` | full session (with .pt) | `4f1d056c3ad3` |
+| S3 | `cub200__b0-inc20-10t__rf-hard-qubits2_vs_rf-hard-qubits4__s1993__fp32__5464133.zip` | full session (with .pt) | `67eb5bf52b99` |
+| A1 | `cub200__b0-inc20-10t__base-ta_vs_c3a-rf-hard__s1993__amp__5464133.zip` | full session (with .pt) | `8383b5ca0c21` |
+| N1 | `cub200__b0-inc20-10t__rf-hard-2bit-qat_vs_rf-hard-dynamic-k__s1993__fp32__5464133.zip` | full session (with .pt) | `61e381073ee2` |
+| N2 | `cub200__b0-inc20-10t__base-no-ca_vs_rf-hard-no-ca__s1993__fp32__5464133.zip` | full session (with .pt) | `1c0ba66edd75` |
+
+In these names `base-no-ca` is `qkd_paper_kaggle` (Baseline-TA without CA) and
+`c3a-rf-hard-soft-eval` is E1. The checkpoints leave out the pretrained ViT weights.
