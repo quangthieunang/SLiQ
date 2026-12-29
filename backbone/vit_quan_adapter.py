@@ -22,6 +22,7 @@ from backbone.quanta_adapter import QuanTAAdapter
 from backbone.stiefel_adapter import (StiefelSVDAdapter, LieFusionPool, FusedStiefelLayer,
                                       CompressedStiefelAdapter, SelectedStiefelLayer)
 from backbone.amp_utils import fp32_region, cast_outputs_fp32
+from backbone.cosine_head import CosineHead, cosine_logits
 from backbone.lie_quantizer import AdaptiveLieQuantizer, PackedLieTensor, pack_lie_tensor, to_groups
 from backbone.svd_free_qgtm import (SVDFreeQGTM, ROUTER_FLAGS, ROUTER_DEFAULTS,
                                     ROUTER_BACKEND_DEFAULTS, normalize_backend_config)
@@ -667,6 +668,13 @@ class VisionTransformer(nn.Module):
             self.pre_logits = nn.Identity()
 
         self.head = nn.Linear(self.num_features, num_classes) if num_classes > 0 else nn.Identity()
+        self.use_cosine_head = bool(tuning_config.get('use_cosine_head', False))
+        self.cosine_head_scale = float(tuning_config.get('cosine_head_scale', 20.0))
+        if self.use_cosine_head:
+            # built from the linear head's draw: adapters / routers created below start from
+            # the same random numbers with either head
+            self.head = CosineHead(self.num_features, num_classes, self.cosine_head_scale,
+                                   init_weight=self.head.weight)
         self.head_dist = None
         if distilled:
             self.head_dist = nn.Linear(self.embed_dim, self.num_classes) if num_classes > 0 else nn.Identity()
@@ -1057,6 +1065,8 @@ class VisionTransformer(nn.Module):
             'task_compressed': [isinstance(a[0], CompressedStiefelAdapter) for a in self.adapter_list],
             'include_backbone': include_backbone,
             'classifier_out_features': self.head.out_features,
+            'use_cosine_head': self.use_cosine_head,
+            'cosine_head_scale': self.cosine_head_scale,    # initial value; the learned one is head.scale
             'embed_dim': self.embed_dim,
         }
         dynamic = ('adapter_list.', 'cur_adapter.', 'head.', 'lie_pool.', 'factor_', 'svd_free_qgtm.',
@@ -1083,6 +1093,9 @@ class VisionTransformer(nn.Module):
         if bool(meta.get('stiefel_qr_reorth', False)) != self.stiefel_qr_reorth:
             raise ValueError("checkpoint/model mismatch on stiefel_qr_reorth: "
                              f"{meta.get('stiefel_qr_reorth', False)!r} != {self.stiefel_qr_reorth!r}")
+        if bool(meta.get('use_cosine_head', False)) != self.use_cosine_head:
+            raise ValueError("checkpoint/model mismatch on use_cosine_head: "
+                             f"{meta.get('use_cosine_head', False)!r} != {self.use_cosine_head!r}")
         saved_router = {**ROUTER_DEFAULTS, **(meta.get('router_config') or {})}
         for k in ROUTER_FLAGS:
             if bool(saved_router[k]) != self.router_config[k]:
@@ -1096,7 +1109,9 @@ class VisionTransformer(nn.Module):
         device = self.head.weight.device
         # 1) classifier head
         if self.head.out_features != meta['classifier_out_features']:
-            self.head = nn.Linear(self.embed_dim, meta['classifier_out_features']).to(device)
+            new_head = CosineHead if self.use_cosine_head else nn.Linear
+            self.head = new_head(self.embed_dim, meta['classifier_out_features']).to(device)
+        self.cosine_head_scale = float(meta.get('cosine_head_scale', self.cosine_head_scale))
         # 2) rebuild adapters with the saved per-task K'_t and compression state
         if len(self.adapter_list) != 0:
             raise ValueError("load_full_checkpoint expects a freshly constructed model")
@@ -1372,6 +1387,13 @@ class VisionTransformer(nn.Module):
                      else self.forward_with_lie_fusion(embedded, one_hot))
         return scores, one_hot, z_teacher
 
+    def _frozen_head_logits(self, features):
+        """Head with its parameters detached: gradient reaches ``features`` only."""
+        if self.use_cosine_head:
+            return cosine_logits(features, self.head.weight.detach(), self.head.scale.detach())
+        return torch.nn.functional.linear(
+            features, self.head.weight.detach(), self.head.bias.detach())
+
     def _lie_train_tail(self, embedded, result, routing_features):
         """TIKD teacher branch via a single fused ViT pass (T_old -> O(1))."""
         if self.teacher_routing == 'argmax':
@@ -1395,16 +1417,15 @@ class VisionTransformer(nn.Module):
                     embedded, self.adapter_list[0]).detach()
         scores, alpha = self._paper_task_weights(
             sample_features, self._historical_pool(n_old))
-        head_w, head_b = self.head.weight.detach(), self.head.bias.detach()
         if self.lie_detach_alpha:
             # alpha is a constant for the teacher: no activations kept through the 12 layers
             with torch.no_grad():
                 z_teacher = self.forward_with_lie_fusion(embedded, alpha.detach())
-                teacher_logits = torch.nn.functional.linear(z_teacher, head_w, head_b)
+                teacher_logits = self._frozen_head_logits(z_teacher)
         else:
             z_teacher = self.forward_with_lie_fusion(embedded, alpha)  # grad -> alpha
             # teacher head is frozen for this path: gradient reaches alpha only
-            teacher_logits = torch.nn.functional.linear(z_teacher, head_w, head_b)
+            teacher_logits = self._frozen_head_logits(z_teacher)
         result.update({
             'task_scores': scores,
             'task_alpha': alpha,
@@ -1622,6 +1643,7 @@ class VisionTransformer(nn.Module):
                     'x': fused_features,
                     'pre_logits': fused_features,
                     'features': fused_features,
+                    'student_features': student_features,
                     'logits': self.head(fused_features),
                 }
             )

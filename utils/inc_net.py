@@ -95,6 +95,9 @@ def get_backbone(args, pretrained=False):
                     "router_feature_source", "first_adapter"
                 ),
                 lambda_route=args.get("lambda_route", 0.0),
+                # classifier: nn.Linear (default) or scale * cos(feature, class weight)
+                use_cosine_head=args.get("use_cosine_head", False),
+                cosine_head_scale=args.get("cosine_head_scale", 20.0),
                 pretrained_checkpoint=args.get(
                     "pretrained_checkpoint", checkpoint_path_in21k
                 ),
@@ -190,6 +193,19 @@ class QuanAdapterNet(nn.Module):
 
     def extract_vector(self, x):
         return self.backbone(x)
+
+    def update_fc(self, nb_classes):
+        """Grow a cosine head to ``nb_classes`` rows, keeping the learned rows and scale.
+
+        The learner builds the head with every class of the benchmark, so its task loop never
+        needs this; it is for a model built with fewer classes.
+        """
+        head = self.backbone.head
+        if nb_classes <= head.out_features:
+            return
+        if not self.backbone.use_cosine_head:
+            raise NotImplementedError("update_fc only grows the cosine head (use_cosine_head=True)")
+        self.backbone.head = head.expanded(nb_classes)
 
     def forward(self, x, test=False, fc_only=False):
         res = self.backbone(x, test, fc_only)

@@ -58,6 +58,31 @@ class OffloadedGaussian:
         L = self.scale_tril.to(self.mean.device)
         return MultivariateNormal(self.mean, scale_tril=L, validate_args=False).sample(sample_shape)
 
+
+def _head_param_groups(named_params, lr, weight_decay):
+    """One group for the classifier, plus one without weight decay for the learnable scale of
+    a cosine head (decay would pull it towards 0).  A linear head has no scale: one group."""
+    scale, rest = [], []
+    for name, p in named_params:
+        (scale if name == 'head.scale' or name.endswith('.head.scale') else rest).append(p)
+    groups = [{'params': rest, 'lr': lr, 'weight_decay': weight_decay}]
+    if scale:
+        groups.append({'params': scale, 'lr': lr, 'weight_decay': 0.0})
+    return groups
+
+
+def prototype_push_loss(features, old_means_norm, margin):
+    """Hinge on the cosine between a feature and its nearest old class mean.
+
+    ``features`` [B, d]; ``old_means_norm`` [C_old, d], L2-normalised, no gradient.
+    Returns (loss, max_cos_old [B]).
+    """
+    f_norm = F.normalize(features.float(), p=2, dim=-1, eps=1e-8)
+    sim_old = torch.matmul(f_norm, old_means_norm.float().T)
+    max_sim_old = sim_old.max(dim=-1).values
+    return F.relu(max_sim_old - margin).mean(), max_sim_old
+
+
 class CompositeOptimizer(optim.Optimizer):
     """Drives several optimizers through one ``param_groups`` view so a single
     LR scheduler / ``step`` / ``zero_grad`` call works for all of them."""
@@ -123,6 +148,13 @@ class Learner(BaseLearner):
             raise ValueError(f"unknown ca_feature_source: {ca_src}")
         self.ca_feature_source = ("trained_adapter" if self.paper_qkd else "legacy") \
             if ca_src == "auto" else ca_src
+        # Prototype push: keep the features of a new task at cosine <= margin from every old
+        # class mean (0 = off).
+        self.lambda_proto_push = float(args.get("lambda_proto_push", 0.0))
+        self.proto_push_margin = float(args.get("proto_push_margin", 0.5))
+        if self.lambda_proto_push > 0 and self.ca_feature_source != "trained_adapter":
+            raise ValueError("lambda_proto_push > 0 requires ca_feature_source='trained_adapter': "
+                             "'legacy' class means do not come from the trained adapters")
         self.use_amp = bool(args.get("use_amp", False))
         self.use_lie_algebra_fusion = args.get("use_lie_algebra_fusion", False)
         self.task_interaction_kd = TaskInteractionDistillation(
@@ -408,8 +440,8 @@ class Learner(BaseLearner):
             elif ('adapter' in name and stiefel_param_filter(name)) or 'qgtm' in name:
                 lie.append(p)
             else:
-                head.append(p)
-        head_group = [{'params': head, 'lr': self.init_lr * 0.1, 'weight_decay': self.weight_decay}]
+                head.append((name, p))
+        head_group = _head_param_groups(head, self.init_lr * 0.1, self.weight_decay)
         kind = self.args['optimizer']
         head_cls = {'sgd': None, 'adam': optim.Adam, 'adamw': optim.AdamW}[kind]
         head_opt = (optim.SGD(head_group, momentum=0.9) if head_cls is None
@@ -429,10 +461,9 @@ class Learner(BaseLearner):
         if self.args.get('adapter_type', 'bottleneck') == 'stiefel_taylor':
             return self._get_stiefel_optimizer(model)
         base_params = [p for name, p in model.named_parameters() if 'adapter' in name and p.requires_grad]
-        base_fc_params = [p for name, p in model.named_parameters() if 'adapter' not in name and p.requires_grad]
+        base_fc_params = [(name, p) for name, p in model.named_parameters() if 'adapter' not in name and p.requires_grad]
         base_params = {'params': base_params, 'lr': self.init_lr, 'weight_decay': self.weight_decay}
-        base_fc_params = {'params': base_fc_params, 'lr': self.init_lr *0.1, 'weight_decay': self.weight_decay}
-        network_params = [base_params, base_fc_params]
+        network_params = [base_params] + _head_param_groups(base_fc_params, self.init_lr * 0.1, self.weight_decay)
         
         if self.args['optimizer'] == 'sgd':
             optimizer = optim.SGD(
@@ -724,6 +755,25 @@ class Learner(BaseLearner):
 
         return separation_loss
 
+    @torch.no_grad()
+    def _old_class_means_for_push(self):
+        """L2-normalised means of the old classes [C_old, d]; None when the push is inactive."""
+        if self.lambda_proto_push <= 0 or self._cur_task <= 0 or self._known_classes <= 0:
+            return None
+        missing = [c for c in range(self._known_classes) if c not in self.cls_mean]
+        if missing:
+            logging.warning("[ProtoPush] Task %d: no class mean for %d old classes "
+                            "(classifier_alignment=%s), push disabled for this task",
+                            self._cur_task, len(missing), self.classifier_alignment)
+            return None
+        means = []
+        for c in range(self._known_classes):
+            mean = self.cls_mean[c]
+            # 'multi-centroid' stores a list of centroids: each one is an old centre
+            mean = torch.stack(list(mean)) if isinstance(mean, (list, tuple)) else mean.unsqueeze(0)
+            means.append(mean.detach().to(self._device).float())
+        return F.normalize(torch.cat(means), p=2, dim=-1, eps=1e-8)
+
     def _init_train(self, train_loader, test_loader, optimizer, scheduler):
         epochs = self.args["epochs"]
         prog_bar = tqdm(range(epochs))
@@ -744,6 +794,7 @@ class Learner(BaseLearner):
         routing_feature_count = 0
         # identity when AMP is off (enabled=False): FP32 behaviour is unchanged
         scaler = torch.amp.GradScaler('cuda', enabled=self.use_amp and self._device.type == 'cuda')
+        old_means_norm = self._old_class_means_for_push()
 
         for _, epoch in enumerate(prog_bar):
             epoch_start_time = time.time()
@@ -756,6 +807,8 @@ class Learner(BaseLearner):
             kd_losses = 0.0
             sparse_losses = 0.0
             route_losses = 0.0
+            push_losses = 0.0
+            max_cos_old = 0.0
             alpha_sum = None
             alpha_count = 0
             qgtm_grad_norm_sum = 0.0
@@ -853,6 +906,14 @@ class Learner(BaseLearner):
                     + self.lambda_sparse * loss_sparse
                     + self.lambda_route * loss_route
                 )
+                if old_means_norm is not None:
+                    # the current adapter's own feature, also when CE uses the fused one
+                    loss_push, max_sim_old = prototype_push_loss(
+                        outputs.get('student_features', outputs['features']),
+                        old_means_norm, self.proto_push_margin)
+                    loss = loss + self.lambda_proto_push * loss_push
+                    push_losses += loss_push.item()
+                    max_cos_old += max_sim_old.detach().mean().item()
                 torch.cuda.synchronize(self._device)
                 t3 = time.time()
                 epoch_component_times['loss_computation'] += (t3 - t2)
@@ -938,6 +999,10 @@ class Learner(BaseLearner):
                     )
 
             prog_bar.set_description(info)
+            if old_means_norm is not None:
+                logging.info("[ProtoPush] Task {}, Epoch {}/{} => Push {:.4f}, max_cos_old {:.4f}".format(
+                    self._cur_task, epoch + 1, epochs,
+                    push_losses / len(train_loader), max_cos_old / len(train_loader)))
 
         logging.info(info)
         if (
@@ -1468,11 +1533,11 @@ class Learner(BaseLearner):
         run_epochs = self.crct_epochs
         # only the classifier: the Gaussian replay is fed through ``fc_only=True``, so the
         # adapters / routers must neither be handed to the optimizer nor change
-        param_list = [p for n, p in model.named_parameters()
+        param_list = [(n, p) for n, p in model.named_parameters()
                       if p.requires_grad and (n.startswith('backbone.head.') or n.startswith('head.'))]
         if not param_list:
             raise RuntimeError("classifier alignment found no trainable head parameters")
-        network_params = [{'params': param_list, 'lr': self.ca_lr, 'weight_decay': self.weight_decay}]
+        network_params = _head_param_groups(param_list, self.ca_lr, self.weight_decay)
         optimizer = optim.SGD(network_params, lr=self.ca_lr, momentum=0.9, weight_decay=5e-4)
         scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer=optimizer, T_max=run_epochs)
 

@@ -53,7 +53,8 @@ ALL_MODES = {
 }
 # checkpoint metadata keys copied verbatim into the args before the model is built
 META_KEYS = ("method_variant", "adapter_type", "use_svd_free_qgtm", "use_lie_algebra_fusion",
-             "use_lie_fusion_eval", "use_adaptive_bit_loading", "stiefel_qr_reorth")
+             "use_lie_fusion_eval", "use_adaptive_bit_loading", "stiefel_qr_reorth",
+             "use_cosine_head", "cosine_head_scale")
 
 
 def _task_ids(targets, init_cls, inc):
