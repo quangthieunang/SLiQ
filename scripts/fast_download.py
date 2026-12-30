@@ -7,11 +7,12 @@ single-connection download:
   ~/.cache/torch/hub/checkpoints/B_16-i21k-...npz   ($TORCH_HOME is respected)
   <data-root>/cub_raw/CUB_200_2011.tgz
   <data-root>/inr_tar/imagenet-r.tar
+  <data-root>/ina_tar/imagenet-a.tar
   <data-root>/cifar100/cifar-100-python.tar.gz      (Hugging Face copy: the Toronto server refuses parallel
                     connections; prepare_cifar100_local.py checks the official MD5)
   <data-root>/vtab_zip/vtab-cil.zip                 (Google Drive link of the LAMDA-PILOT README)
 
-  python scripts/fast_download.py [--data-root DIR] [--connections 8] [vit] [cub] [inr] [cifar] [vtab]
+  python scripts/fast_download.py [--data-root DIR] [--connections 8] [vit] [cub] [inr] [ina] [cifar] [vtab]
 
 Stop it at any time and run it again: finished pieces are kept.  Standard library only.
 """
@@ -109,7 +110,7 @@ class Download:
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", nargs="*", help="vit, cub, inr, cifar, vtab (default: all)")
+    ap.add_argument("what", nargs="*", help="vit, cub, inr, ina, cifar, vtab (default: all)")
     ap.add_argument("--data-root", default=os.path.abspath(os.path.join(here, "..", "..", "data")))
     ap.add_argument("--connections", type=int, default=8)
     a = ap.parse_args()
@@ -122,6 +123,8 @@ def main():
                 os.path.join(root, "cub_raw", "CUB_200_2011.tgz")),
         "inr": ("https://people.eecs.berkeley.edu/~hendrycks/imagenet-r.tar",
                 os.path.join(root, "inr_tar", "imagenet-r.tar")),
+        "ina": ("https://people.eecs.berkeley.edu/~hendrycks/imagenet-a.tar",
+                os.path.join(root, "ina_tar", "imagenet-a.tar")),
         "cifar": ("https://huggingface.co/datasets/nakroy/cifar100-python/resolve/main/cifar-100-python.tar.gz",
                   os.path.join(root, "cifar100", "cifar-100-python.tar.gz")),
         "vtab": ("https://drive.usercontent.google.com/download?id=1xUiwlnx4k0oDhYi26KL5KwrCAya-mvJ_"

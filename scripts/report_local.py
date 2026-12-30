@@ -28,7 +28,8 @@ RF, OLD, TA = "stiefel_c3a_fp32_argmax_rf_hard", "stiefel_c3a_fp32_argmax", "qkd
 T4 = {("imagenetr", RF, 1993): (79.18, 83.85, 3.58), ("imagenetr", RF, 1994): (78.09, 82.85, 4.40),
       ("imagenetr", RF, 1995): (77.58, 82.43, 4.49), ("imagenetr", OLD, 1993): (78.49, 83.63, 4.60),
       ("cub", RF, 1993): (89.35, 92.94, 3.83), ("cub", OLD, 1993): (89.35, 93.06, 4.29),
-      ("cub", TA, 1993): (89.07, 92.95, 4.29)}
+      ("cub", TA, 1993): (89.07, 92.95, 4.29), ("imageneta", RF, 1993): (58.13, 68.57, 10.19),
+      ("imageneta", RF, 1994): (59.20, 69.79, 10.49), ("imageneta", RF, 1995): (57.80, 64.63, 9.72)}
 FREE_GPU = "# no other program used the GPU"                         # written by scripts/run_local.sh
 NEED = ["train.log", "metrics_seed*.json", "eval_5modes*.json", "benchmark.txt", "final_seed*.pt"]
 
@@ -148,7 +149,8 @@ def base_method(method):
         return OLD if "no_detach" in method else RF
     if method.endswith("_amp"):
         return method[:-4]
-    return {"p2_b50_rf_hard": "p2_b50_base_ta", "p2_b40_rf_hard": "p2_b40_base_ta", "qkd_paper": TA}.get(
+    return {"p2_b50_rf_hard": "p2_b50_base_ta", "p2_b40_rf_hard": "p2_b40_base_ta",
+            "p2_b0inc5_rf_hard": "p2_b0inc5_base_ta", "qkd_paper": TA}.get(
         method, RF if method.startswith("p2_rf_hard") else None)
 
 
@@ -232,8 +234,8 @@ def main():
     if rows:
         emit("\n## 3. Ablations and P2: run minus its reference (same machine, same seed)")
         table(["dataset", "run", "seed", "router params", "A_B", "reference", "ΔA_B", "ΔA_avg", "ΔF", "Δoracle", "Δrouting"], rows)
-        emit("\nStd of A_B over seeds on T4: rf_hard 0.82 on ImageNet-R, 0.13 on CUB-200; one seed cannot settle "
-             "differences of that size.")
+        emit("\nStd of A_B over seeds on T4: rf_hard 0.82 on ImageNet-R, 0.73 on ImageNet-A, 0.13 on CUB-200; "
+             "one seed cannot settle differences of that size.")
 
     rows = []
     for ds, method in sorted({(d, m) for d, m, _ in by if base_method(m)}, key=str):

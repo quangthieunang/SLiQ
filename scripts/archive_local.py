@@ -24,7 +24,7 @@ import zipfile
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 QUEUE = "scripts/run_local.sh"
 NEED = ["train.log", "metrics_seed*.json", "eval_5modes*.json", "benchmark.txt", "split_meta.json", "final_seed*.pt"]
-DATASET = {"inr": "inr", "cub": "cub200", "vtab": "vtab", "cifar": "cifar100"}
+DATASET = {"inr": "inr", "ina": "ina", "cub": "cub200", "vtab": "vtab", "cifar": "cifar100"}
 SHORT = {"qkd_paper_ca_ta": "base-ta", "qkd_paper": "base-no-ca", "stiefel_c3a_fp32_argmax": "c3a-argmax",
          "stiefel_c3a_fp32_argmax_rf_hard": "c3a-rf-hard"}
 FIELDS = ["archive", "session", "content", "sha256", "bytes", "gpu", "runs"]
