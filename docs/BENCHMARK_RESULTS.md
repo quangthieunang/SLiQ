@@ -55,6 +55,8 @@ The 3-task QuanTA study and the released-code baseline are in
 | CIFAR-100 B0-Inc10 (10 tasks), RTX 4090 | Baseline-TA | 91.56 ± 0.09 | 94.50 ± 0.09 | 3.36 ± 0.12 | 93.88 ± 0.37 | 9.72 ± 0.27 |
 |  | C3a rf-hard | 91.34 ± 0.12 | 94.35 ± 0.10 | 3.34 ± 0.16 | 94.14 ± 0.26 | 89.93 ± 0.34 |
 |  | QKD paper (reported) | 90.20 | 94.08 | N/A | N/A | N/A |
+| CIFAR-100 B0-Inc5 (20 tasks), RTX 4090 | Baseline-TA | 90.16 ± 0.58 | 93.56 ± 0.24 | 3.83 ± 0.27 | 92.47 ± 0.57 | 5.23 ± 0.31 |
+|  | C3a rf-hard | 90.33 ± 0.55 | 93.78 ± 0.29 | 3.70 ± 0.12 | 93.85 ± 0.17 | 88.07 ± 0.92 |
 
 Paired difference, C3a rf-hard − Baseline-TA (same seed, same split):
 
@@ -65,10 +67,12 @@ Paired difference, C3a rf-hard − Baseline-TA (same seed, same split):
 | ImageNet-A B0-Inc10 (20 tasks) | +1.46 | +2.40 | +2.13 | +2.00 ± 0.48 | 0.019 | +1.59 ± 0.90 | -0.33 ± 0.42 |
 | VTAB B0-Inc10 (5 tasks), RTX 4090 | -0.18 | +0.24 | +0.38 | +0.15 ± 0.29 | 0.475 | +0.00 ± 0.19 | -0.16 ± 0.27 |
 | CIFAR-100 B0-Inc10 (10 tasks), RTX 4090 | -0.32 | -0.15 | -0.21 | -0.23 ± 0.09 | 0.045 | -0.15 ± 0.03 | -0.02 ± 0.20 |
+| CIFAR-100 B0-Inc5 (20 tasks), RTX 4090 | -0.03 | +0.03 | +0.51 | +0.17 ± 0.30 | 0.425 | +0.22 ± 0.20 | -0.13 ± 0.16 |
 
 C3a rf-hard is ahead on ImageNet-A and, less certainly, on ImageNet-R. CUB-200 and
-VTAB are within 0.25 points. On CIFAR-100 it is behind in all three seeds, by 0.23
-on average.
+VTAB are within 0.25 points. On CIFAR-100 with 10 tasks it is behind in all three seeds,
+by 0.23 on average; with 20 tasks the two methods are level (two of the three seeds are
+within 0.03 points).
 
 Cost after the last task on a Kaggle T4 (mean over the three seeds):
 
@@ -107,14 +111,16 @@ the ratio in brackets:
 | CUB-200 B0-Inc20 | 10 | FP32 | 1 | 11,896,320 / 738,240 (16.11×) | 32.0 / 8.3 (3.85×) | 445.3 / 82.4 (5.40×) | 21.6 / 127.5 | 3.25 / 3.10 |
 | CIFAR-100 B50-Inc10 | 6 | AMP | 1 | 7,137,792 / 442,944 (16.11×) | 23.4 / 9.7 (2.42×) | 108.2 / 35.3 (3.07×) | 23.7 / 78.9 | 4.18 / 3.96 |
 | CIFAR-100 B0-Inc10 | 10 | AMP | 3 | 11,896,320 / 738,240 (16.11×) | 36.3 / 9.7 (3.75×) | 169.4 / 35.3 (4.80×) | 23.7 / 78.7 | 4.31 / 3.97 |
+| CIFAR-100 B0-Inc5 | 20 | AMP | 3 | 23,792,640 / 1,476,480 (16.11×) | 66.3 / 9.7 (6.84×) | 323.2 / 35.4 (9.12×) | 24.2 / 78.9 | 4.62 / 4.00 |
 
-- C3a rf-hard takes the same time with 5, 6 or 10 tasks at a given precision; the
+- C3a rf-hard takes the same time with 5, 6, 10 or 20 tasks at a given precision; the
   baseline slows down with every task.
 - This needs the fast path. Without it, C3a rf-hard is slower than Baseline-TA at
   batch 1 with 5 tasks (21.6 against 18.0 ms/img).
 - On VTAB the baseline adapter is smaller (`ffn_num` 16 instead of 64), so the
   adapter saving there is 4.12×, not 16.11×.
-- 20 tasks (ImageNet-A) have been timed on the T4 only.
+- On ImageNet-A (20 tasks, FP32) only C3a rf-hard has been timed on the RTX 4090: 8.5 ms/img
+  and 82.8 ms/batch. Its baseline has been timed on the T4 only.
 
 ## Per-run results
 
@@ -291,18 +297,22 @@ Notes on these runs:
 
 ## Runs on one RTX 4090 (commit `5464133`)
 
-51 runs, 28-29 December 2026, torch 2.16.0+cu132, `--save-ca-stats none`. CUB-200 and
-VTAB ran in FP32, ImageNet-R and CIFAR-100 with AMP, unless a table says otherwise. The
-`p2_*` configs are not in that commit: `scripts/make_p2_configs.py` makes each one from a
-committed config by changing only the listed setting. Latency was measured one run at a
+63 runs, 28-30 December 2026, torch 2.16.0+cu132, `--save-ca-stats none`. CUB-200, VTAB
+and ImageNet-A ran in FP32, ImageNet-R and CIFAR-100 with AMP, unless a table says
+otherwise. The `p2_*` configs and the ImageNet-A `ablation_rf_hard_router_proto_cosine` are
+not in that commit: `scripts/make_p2_configs.py` makes each one from a committed config by
+changing only the listed setting. Latency was measured one run at a
 time while no other program used the GPU. Training times are not listed, because two runs
 and at times another program shared the GPU.
 
 Main results:
 
-- **Router:** on ImageNet-R, over three seeds, the parameter-free `proto_cosine` router
-  and a 70-parameter MLP match the 71-parameter quantum router. These runs do not support
-  a claim that the quantum circuit improves accuracy. Only ImageNet-R was tested this way.
+- **Router:** over three seeds, the parameter-free `proto_cosine` router matches the
+  71-parameter quantum router on ImageNet-R (+0.02 ± 0.02) and shows no clear difference on
+  ImageNet-A (-0.27 ± 0.59). A 70-parameter MLP, tested on ImageNet-R only, also matches it.
+  These runs do not support a claim that the quantum circuit improves accuracy.
+- **20 tasks on CIFAR-100:** C3a rf-hard and Baseline-TA are level in accuracy
+  (+0.17 ± 0.30), and C3a rf-hard is 6.8× faster at batch 1 and 9.1× faster at batch 32.
 - **2-bit QAT** keeps the accuracy (89.35 against 89.25 on CUB-200, one seed) with 13.6× less
   adapter storage than C3a rf-hard in FP32, and 220× less than Baseline-TA.
 - **CA is essential**, and more so for C3a rf-hard: without it, A_B on CUB-200 falls to
@@ -311,8 +321,8 @@ Main results:
   to 1.98 points on ImageNet-R and 0.38 on CUB-200.
 
 Tables with seed 1993 only cannot settle small differences. The same config and seed
-moved by up to 0.19 points on CUB-200 and 0.50 on ImageNet-R between the T4 and the
-RTX 4090 (next table).
+moved by up to 0.19 points on CUB-200, 0.50 on ImageNet-R and 0.60 on ImageNet-A between
+the T4 and the RTX 4090 (next table).
 
 ### Controls: same config and seed on both GPUs
 
@@ -325,10 +335,13 @@ RTX 4090 (next table).
 | ImageNet-R | C3a rf-hard | 1993 | 78.68 | 79.18 | -0.50 | 83.48 | 83.85 | -0.37 |
 | ImageNet-R | C3a rf-hard | 1994 | 78.49 | 78.09 | +0.40 | 83.34 | 82.85 | +0.49 |
 | ImageNet-R | C3a rf-hard | 1995 | 77.74 | 77.58 | +0.16 | 82.71 | 82.43 | +0.28 |
+| ImageNet-A | C3a rf-hard | 1993 | 58.73 | 58.13 | +0.60 | 68.80 | 68.57 | +0.23 |
+| ImageNet-A | C3a rf-hard | 1994 | 59.40 | 59.20 | +0.20 | 69.63 | 69.79 | -0.16 |
+| ImageNet-A | C3a rf-hard | 1995 | 57.87 | 57.80 | +0.07 | 64.60 | 64.63 | -0.03 |
 
-The mean ΔA_B is +0.02, so the two machines agree on average. On ImageNet-R, C3a rf-hard
-gives 78.30 ± 0.50 here and 78.28 ± 0.82 on the T4. The ablations below are compared
-with the RTX 4090 runs.
+The mean ΔA_B is +0.10, so the two machines agree on average. C3a rf-hard gives
+78.30 ± 0.50 here and 78.28 ± 0.82 on the T4 for ImageNet-R, and 58.67 ± 0.77 against
+58.38 ± 0.73 for ImageNet-A. The ablations below are compared with the RTX 4090 runs.
 
 ### VTAB B0-Inc10 (5 tasks), FP32
 
@@ -400,6 +413,50 @@ Top-1 accuracy after each task:
 | C3a rf-hard | 1994 | 97.20 | 97.35 | 96.50 | 95.18 | 94.50 | 94.18 | 93.23 | 92.35 | 91.60 | 91.47 |
 | C3a rf-hard | 1995 | 99.00 | 97.00 | 95.87 | 94.62 | 93.90 | 93.35 | 93.09 | 92.49 | 91.89 | 91.25 |
 
+### CIFAR-100 B0-Inc5 (20 tasks), AMP
+
+Accuracy, and the 5 inference modes on the final checkpoint:
+
+| Method | Seed | Commit | A_B | Ā | F | `as_trained` | `argmax` | `uniform` | `oracle` | `backbone_only` | Routing |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Baseline-TA | 1993 | `5464133` | 89.79 | 93.50 | 3.75 | 89.79 | 89.59 | 89.80 | 92.14 | 84.67 | 4.97 |
+| Baseline-TA | 1994 | `5464133` | 90.83 | 93.82 | 3.61 | 90.83 | 90.49 | 90.84 | 93.13 | 83.58 | 5.57 |
+| Baseline-TA | 1995 | `5464133` | 89.87 | 93.35 | 4.14 | 89.87 | 89.93 | 89.88 | 92.15 | 84.27 | 5.15 |
+| C3a rf-hard | 1993 | `5464133` | 89.76 | 93.50 | 3.68 | 89.76 | 89.76 | 87.72 | 93.69 | 83.45 | 87.12 |
+| C3a rf-hard | 1994 | `5464133` | 90.86 | 94.09 | 3.59 | 90.86 | 90.86 | 88.68 | 94.03 | 82.59 | 88.95 |
+| C3a rf-hard | 1995 | `5464133` | 90.38 | 93.75 | 3.82 | 90.38 | 90.38 | 88.40 | 93.83 | 82.18 | 88.13 |
+
+Speed and memory:
+
+| Method | Seed | ms/img (b=1) | ms/batch (b=32) | Peak training VRAM (GB) |
+|---|---:|---:|---:|---:|
+| Baseline-TA | 1993 | 66.17 | 323.2 | 4.62 |
+| Baseline-TA | 1994 | 66.81 | 323.2 | 4.62 |
+| Baseline-TA | 1995 | 66.05 | 323.2 | 4.62 |
+| C3a rf-hard | 1993 | 9.53 | 35.4 | 4.00 |
+| C3a rf-hard | 1994 | 9.62 | 35.4 | 4.00 |
+| C3a rf-hard | 1995 | 9.96 | 35.5 | 4.00 |
+
+Top-1 accuracy after each task:
+
+| Method | Seed | T0 | T1 | T2 | T3 | T4 | T5 | T6 | T7 | T8 | T9 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Baseline-TA | 1993 | 99.60 | 97.90 | 97.40 | 96.00 | 96.20 | 95.60 | 94.69 | 94.35 | 93.56 | 93.20 |
+| Baseline-TA | 1994 | 95.80 | 96.50 | 96.53 | 96.40 | 96.32 | 96.13 | 95.43 | 94.80 | 94.87 | 94.08 |
+| Baseline-TA | 1995 | 99.40 | 98.10 | 96.73 | 96.05 | 95.32 | 94.47 | 93.89 | 93.92 | 93.20 | 92.84 |
+| C3a rf-hard | 1993 | 99.80 | 98.10 | 98.13 | 96.50 | 96.44 | 95.60 | 94.49 | 94.22 | 93.47 | 93.12 |
+| C3a rf-hard | 1994 | 96.20 | 97.00 | 97.40 | 96.75 | 96.76 | 96.57 | 95.94 | 94.92 | 94.93 | 94.14 |
+| C3a rf-hard | 1995 | 99.40 | 98.40 | 96.80 | 96.40 | 95.68 | 94.73 | 94.23 | 94.15 | 93.84 | 93.60 |
+
+| Method | Seed | T10 | T11 | T12 | T13 | T14 | T15 | T16 | T17 | T18 | T19 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Baseline-TA | 1993 | 92.36 | 92.28 | 92.06 | 92.13 | 91.60 | 90.70 | 90.40 | 90.14 | 90.07 | 89.79 |
+| Baseline-TA | 1994 | 93.38 | 93.37 | 93.26 | 92.57 | 92.04 | 91.79 | 90.87 | 90.80 | 90.72 | 90.83 |
+| Baseline-TA | 1995 | 92.29 | 92.25 | 92.48 | 91.86 | 91.53 | 91.28 | 91.06 | 90.62 | 89.78 | 89.87 |
+| C3a rf-hard | 1993 | 92.35 | 92.32 | 91.97 | 92.00 | 91.23 | 90.30 | 90.29 | 89.92 | 89.99 | 89.76 |
+| C3a rf-hard | 1994 | 93.78 | 93.62 | 93.31 | 92.69 | 92.07 | 91.82 | 91.19 | 90.97 | 90.78 | 90.86 |
+| C3a rf-hard | 1995 | 93.05 | 92.72 | 93.12 | 92.30 | 91.84 | 91.74 | 91.33 | 91.01 | 90.27 | 90.38 |
+
 ### Router comparison on ImageNet-R, three seeds
 
 | Router | Parameters | A_B s1993 | A_B s1994 | A_B s1995 | A_B mean | Paired ΔA_B | Routing | ms/img (b=1) | ms/batch (b=32) |
@@ -411,6 +468,18 @@ Top-1 accuracy after each task:
 - The MLP is ahead in every seed (paired t, p = 0.007), but 0.10 points is about 6 of
   the 5,998 test images.
 - The quantum router adds about 1.8 ms per image at batch 1.
+
+### Router comparison on ImageNet-A, three seeds
+
+| Router | Parameters | A_B s1993 | A_B s1994 | A_B s1995 | A_B mean | Paired ΔA_B | Routing | ms/img (b=1) | ms/batch (b=32) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Quantum (C3a rf-hard) | 71 | 58.73 | 59.40 | 57.87 | 58.67 ± 0.77 | reference | 54.87 ± 1.17 | 8.45 | 82.8 |
+| `proto_cosine` | 0 | 57.80 | 59.33 | 58.07 | 58.40 ± 0.82 | -0.27 ± 0.59 | 54.58 ± 1.63 | 6.54 | 81.3 |
+
+- The difference is not significant (paired t, p = 0.52). It comes from seed 1993, where
+  `proto_cosine` loses 0.93 points, or 14 of the 1,500 test images; seed 1995 goes the other
+  way by 0.20. Three seeds on such a small test set cannot rule out a small gap.
+- The quantum router adds about 1.9 ms per image at batch 1.
 
 ### Ablations, seed 1993
 
@@ -504,9 +573,10 @@ The C3a rf-hard checkpoints, evaluated again with `weighted_fusion`:
 | ImageNet-R | 1995 | 77.74 | 76.34 | -1.40 |
 | CUB-200 | 1993 | 89.25 | 88.87 | -0.38 |
 
-The fast path itself does not change the result. On 32 test images per checkpoint (40
-checkpoints), fast path on and off gave the same routes everywhere and the same classes
-except for one image, in an AMP run (`ablation_rf_hard_router_attention`).
+The fast path itself does not change the result. On 32 images per checkpoint (49
+checkpoints; test images, or random noise for the 7 CIFAR-100 ones), fast path on and off
+gave the same routes everywhere and the same classes except for one image, in an AMP run
+(`ablation_rf_hard_router_attention`).
 
 ### Full record of the ablation, P2 and control runs
 
@@ -530,6 +600,12 @@ except for one image, in an AMP run (`ablation_rf_hard_router_attention`).
 | ImageNet-R | `stiefel_c3a_fp32_argmax_rf_hard_kaggle` | 1995 | 77.74 | 82.71 | 4.70 | 77.74 | 70.92 | 83.79 | 64.29 | 76.49 | 10.11 | 35.4 | 24.62 / 78.8 | 1.71 |
 | ImageNet-R | `ablation_rf_hard_router_proto_cosine` | 1995 | 77.78 | 82.67 | 4.30 | 77.78 | 72.09 | 83.74 | 64.02 | 76.94 | 7.89 | 33.4 | 21.95 / 76.8 | 1.71 |
 | ImageNet-R | `ablation_rf_hard_router_mlp` | 1995 | 77.83 | 82.62 | 4.52 | 77.83 | 71.72 | 83.78 | 64.37 | 77.09 | 7.89 | 33.5 | 21.98 / 76.9 | 1.71 |
+| ImageNet-A | `stiefel_c3a_fp32_argmax_rf_hard_kaggle` | 1993 | 58.73 | 68.80 | 9.80 | 58.73 | 54.60 | 60.93 | 52.33 | 55.33 | 8.54 | 82.9 | 22.55 / 127.9 | 3.12 |
+| ImageNet-A | `ablation_rf_hard_router_proto_cosine` | 1993 | 57.80 | 68.66 | 10.52 | 57.80 | 54.60 | 60.40 | 52.60 | 54.60 | 6.52 | 81.5 | 19.80 / 126.2 | 3.12 |
+| ImageNet-A | `stiefel_c3a_fp32_argmax_rf_hard_kaggle` | 1994 | 59.40 | 69.63 | 10.11 | 59.40 | 56.47 | 63.40 | 53.60 | 55.73 | 8.50 | 82.8 | 22.95 / 128.0 | 3.12 |
+| ImageNet-A | `ablation_rf_hard_router_proto_cosine` | 1994 | 59.33 | 69.75 | 10.52 | 59.33 | 56.07 | 63.53 | 52.80 | 56.20 | 6.53 | 81.5 | 19.98 / 126.2 | 3.12 |
+| ImageNet-A | `stiefel_c3a_fp32_argmax_rf_hard_kaggle` | 1995 | 57.87 | 64.60 | 10.11 | 57.87 | 55.20 | 60.67 | 53.13 | 53.53 | 8.32 | 82.7 | 21.67 / 127.9 | 3.12 |
+| ImageNet-A | `ablation_rf_hard_router_proto_cosine` | 1995 | 58.07 | 64.85 | 9.73 | 58.07 | 55.13 | 60.93 | 53.40 | 52.93 | 6.56 | 81.0 | 20.46 / 126.2 | 3.12 |
 | CUB-200 | `qkd_paper_ca_ta` | 1993 | 89.13 | 92.95 | 4.28 | 89.01 | 89.13 | 90.33 | 87.75 | 9.16 | 31.96 | 445.3 | - | 3.25 |
 | CUB-200 | `stiefel_c3a_fp32_argmax` | 1993 | 89.16 | 92.84 | 4.22 | 89.16 | 87.90 | 90.63 | 87.38 | 88.09 | 8.35 | 82.6 | 22.07 / 127.7 | 3.12 |
 | CUB-200 | `stiefel_c3a_fp32_argmax_rf_hard` | 1993 | 89.25 | 92.87 | 3.89 | 89.25 | 87.69 | 90.59 | 87.12 | 88.44 | 8.30 | 82.4 | 21.58 / 127.5 | 3.10 |
@@ -598,6 +674,26 @@ Top-1 accuracy after each task:
 | CIFAR-100 | `p2_b50_base_ta` | 1993 | 95.20 | 94.80 | 94.13 | 92.79 | 92.28 | 92.04 | - | - | - | - |
 | CIFAR-100 | `p2_b50_rf_hard` | 1993 | 95.34 | 94.47 | 94.20 | 92.71 | 92.30 | 92.12 | - | - | - | - |
 
+ImageNet-A (20 tasks):
+
+| Dataset | Run | Seed | T0 | T1 | T2 | T3 | T4 | T5 | T6 | T7 | T8 | T9 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| ImageNet-A | `stiefel_c3a_fp32_argmax_rf_hard_kaggle` | 1993 | 90.91 | 84.36 | 78.23 | 75.82 | 74.54 | 72.67 | 71.50 | 69.54 | 68.83 | 66.39 |
+| ImageNet-A | `ablation_rf_hard_router_proto_cosine` | 1993 | 90.91 | 84.92 | 78.60 | 76.90 | 74.31 | 73.68 | 71.99 | 69.11 | 68.44 | 66.75 |
+| ImageNet-A | `stiefel_c3a_fp32_argmax_rf_hard_kaggle` | 1994 | 91.11 | 87.77 | 81.52 | 80.81 | 76.07 | 75.68 | 70.96 | 69.50 | 68.79 | 67.74 |
+| ImageNet-A | `ablation_rf_hard_router_proto_cosine` | 1994 | 91.11 | 87.05 | 82.61 | 82.29 | 75.78 | 75.23 | 71.93 | 70.17 | 69.25 | 66.67 |
+| ImageNet-A | `stiefel_c3a_fp32_argmax_rf_hard_kaggle` | 1995 | 74.51 | 80.38 | 74.69 | 71.43 | 69.50 | 68.25 | 67.18 | 63.67 | 63.11 | 63.21 |
+| ImageNet-A | `ablation_rf_hard_router_proto_cosine` | 1995 | 74.51 | 81.01 | 73.86 | 71.75 | 69.25 | 68.71 | 67.38 | 64.19 | 63.98 | 63.08 |
+
+| Dataset | Run | Seed | T10 | T11 | T12 | T13 | T14 | T15 | T16 | T17 | T18 | T19 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| ImageNet-A | `stiefel_c3a_fp32_argmax_rf_hard_kaggle` | 1993 | 65.84 | 65.28 | 64.18 | 63.21 | 63.19 | 62.08 | 61.08 | 60.28 | 59.32 | 58.73 |
+| ImageNet-A | `ablation_rf_hard_router_proto_cosine` | 1993 | 65.84 | 65.38 | 64.18 | 63.11 | 62.60 | 61.68 | 59.86 | 59.04 | 58.19 | 57.80 |
+| ImageNet-A | `stiefel_c3a_fp32_argmax_rf_hard_kaggle` | 1994 | 65.18 | 63.99 | 64.23 | 63.61 | 62.05 | 62.64 | 61.38 | 60.65 | 59.57 | 59.40 |
+| ImageNet-A | `ablation_rf_hard_router_proto_cosine` | 1994 | 64.81 | 63.53 | 63.40 | 63.41 | 61.96 | 63.37 | 61.98 | 61.15 | 59.99 | 59.33 |
+| ImageNet-A | `stiefel_c3a_fp32_argmax_rf_hard_kaggle` | 1995 | 62.99 | 62.46 | 60.48 | 60.41 | 59.34 | 58.94 | 57.82 | 58.14 | 57.67 | 57.87 |
+| ImageNet-A | `ablation_rf_hard_router_proto_cosine` | 1995 | 62.99 | 62.57 | 61.08 | 61.24 | 59.61 | 59.35 | 58.45 | 58.07 | 57.88 | 58.07 |
+
 ## Screening runs: CUB-200, first 4 tasks (80 classes)
 
 FP32, no 5-mode evaluation. Use them to choose a recipe, not to compare with the
@@ -661,7 +757,7 @@ only their extracted result folders were kept.
 
 ### RTX 4090 sessions (commit `5464133`)
 
-These 26 archives hold all 51 RTX 4090 runs and the soft fusion results (E1). Every
+These 30 archives hold all 63 RTX 4090 runs and the soft fusion results (E1). Every
 file matched its SHA-256 after it was copied off the training machine. `MANIFEST.csv`,
 stored with them, has the full SHA-256 and the run folders in each archive.
 `scripts/run_local.sh` lists what each session runs.
@@ -694,6 +790,10 @@ stored with them, has the full SHA-256 and the run folders in each archive.
 | A1 | `cub200__b0-inc20-10t__base-ta_vs_c3a-rf-hard__s1993__amp__5464133.zip` | full session (with .pt) | `8383b5ca0c21` |
 | N1 | `cub200__b0-inc20-10t__rf-hard-2bit-qat_vs_rf-hard-dynamic-k__s1993__fp32__5464133.zip` | full session (with .pt) | `61e381073ee2` |
 | N2 | `cub200__b0-inc20-10t__base-no-ca_vs_rf-hard-no-ca__s1993__fp32__5464133.zip` | full session (with .pt) | `1c0ba66edd75` |
+| L3 | `cifar100__b0-inc5-20t__b0inc5-base-ta_vs_b0inc5-rf-hard__s1993__amp__5464133.zip` | full session (with .pt) | `18ecd3a4e98d` |
+| L4 | `cifar100__b0-inc5-20t__b0inc5-base-ta_vs_b0inc5-rf-hard__s1994-1995__amp__5464133.zip` | full session (with .pt) | `852af2eaab51` |
+| K5 | `ina__b0-inc10-20t__c3a-rf-hard__s1993-1994-1995__fp32__5464133.zip` | full session (with .pt) | `c33bc12c426a` |
+| R7 | `ina__b0-inc10-20t__rf-hard-router-proto-cosine__s1993-1994-1995__fp32__5464133.zip` | full session (with .pt) | `dd6b1725edb0` |
 
 In these names `base-no-ca` is `qkd_paper_kaggle` (Baseline-TA without CA) and
 `c3a-rf-hard-soft-eval` is E1. The checkpoints leave out the pretrained ViT weights.
