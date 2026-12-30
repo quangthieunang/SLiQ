@@ -694,6 +694,75 @@ ImageNet-A (20 tasks):
 | ImageNet-A | `stiefel_c3a_fp32_argmax_rf_hard_kaggle` | 1995 | 62.99 | 62.46 | 60.48 | 60.41 | 59.34 | 58.94 | 57.82 | 58.14 | 57.67 | 57.87 |
 | ImageNet-A | `ablation_rf_hard_router_proto_cosine` | 1995 | 62.99 | 62.57 | 61.08 | 61.24 | 59.61 | 59.35 | 58.45 | 58.07 | 57.88 | 58.07 |
 
+## Ablations repeated on Kaggle T4, seed 1993 (commit `5464133`)
+
+The same 12 ablation configs as in the RTX 4090 section, run again on Kaggle T4×2
+(one job per GPU), 27-29 December 2026. ImageNet-R used AMP, CUB-200 FP32. Each
+difference is against the T4 reference run of seed 1993 (commits `d6d176b`, `08092c1`,
+`f57efe3`, `034ef65`).
+
+ImageNet-R B0-Inc20 (10 tasks), AMP:
+
+| Run | What changes | Reference | Router parameters | A_B | ΔA_B | Ā | ΔĀ | F | `oracle` | Routing | A_B, 4090 |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `ablation_rf_hard_no_qr` | no QR re-orthonormalisation | C3a rf-hard | 71 | 78.96 | -0.22 | 83.71 | -0.14 | 3.87 | 84.26 | 77.74 | 78.83 |
+| `ablation_c3a_no_detach` | `lie_detach_alpha` off | C3a argmax | 71 | 76.09 | -2.40 | 81.46 | -2.17 | 3.76 | 82.56 | 78.61 | 75.98 |
+| `ablation_rf_hard_router_quantum_proto_only` | quantum router, prototype affinity only | C3a rf-hard | 35 | 78.89 | -0.29 | 83.78 | -0.07 | 4.04 | 84.38 | 78.43 | 78.54 |
+| `ablation_rf_hard_router_quantum_spectral_only` | quantum router, spectral energies only | C3a rf-hard | 62 | 78.09 | -1.09 | 82.40 | -1.45 | 3.59 | 84.58 | 11.60 | 77.56 |
+| `ablation_rf_hard_router_proto_cosine` | cosine to the class prototypes | C3a rf-hard | 0 | 78.88 | -0.30 | 83.90 | +0.05 | 3.78 | 84.76 | 78.24 | 78.71 |
+| `ablation_rf_hard_router_linear` | linear router | C3a rf-hard | 17 | 79.08 | -0.10 | 83.81 | -0.04 | 3.78 | 84.64 | 78.41 | 78.68 |
+| `ablation_rf_hard_router_mlp` | MLP router | C3a rf-hard | 70 | 78.98 | -0.20 | 83.62 | -0.22 | 3.77 | 84.54 | 78.48 | 78.78 |
+| `ablation_rf_hard_router_attention` | attention router | C3a rf-hard | 370 | 78.91 | -0.27 | 83.72 | -0.13 | 3.79 | 84.64 | 78.34 | 78.59 |
+
+CUB-200 B0-Inc20 (10 tasks), FP32:
+
+| Run | What changes | Reference | Router parameters | A_B | ΔA_B | Ā | ΔĀ | F | `oracle` | Routing | A_B, 4090 |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `ablation_rf_hard_no_qr` | no QR re-orthonormalisation | C3a rf-hard | 71 | 89.28 | -0.07 | 92.89 | -0.05 | 3.69 | 90.51 | 88.28 | 89.04 |
+| `ablation_c3a_no_detach` | `lie_detach_alpha` off | C3a argmax | 71 | 89.16 | -0.19 | 92.99 | -0.07 | 4.29 | 90.44 | 86.04 | 89.09 |
+| `ablation_rf_hard_spectral_only` | quantum router, spectral energies only | C3a rf-hard | 62 | 88.44 | -0.91 | 92.57 | -0.37 | 4.59 | 90.65 | 19.18 | 88.75 |
+| `ablation_rf_soft` | soft KD teacher (= C3a rf-soft) | C3a rf-hard | 71 | 89.13 | -0.22 | 92.97 | +0.03 | 4.41 | 90.96 | 88.42 | 89.09 |
+
+- With spectral energies only, routing is 11.6% on ImageNet-R and 19.2% on CUB-200
+  (chance is 10%), as on the RTX 4090.
+- `ablation_c3a_no_detach` on ImageNet-R had NaN/Inf router gradients in 7 epochs (tasks
+  1, 2, 3, 5, 7, 8). Report this run with that note, as for the RTX 4090 run.
+- The other 11 runs have no NaN/Inf or out-of-memory message.
+
+Full record. Latency is with the fast path on; the ImageNet-R sessions did not time it off.
+
+| Dataset | Run | Seed | A_B | Ā | F | `argmax` | `uniform` | `oracle` | `backbone_only` | Routing | ms/img (b=1) | ms/batch (b=32) | Fast path off: b=1 / b=32 | Peak training VRAM (GB) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| ImageNet-R | `ablation_rf_hard_no_qr` | 1993 | 78.96 | 83.71 | 3.87 | 78.96 | 73.17 | 84.26 | 62.94 | 77.74 | 36.4 | 291.6 | N/A | 1.67 |
+| ImageNet-R | `ablation_c3a_no_detach` | 1993 | 76.09 | 81.46 | 3.76 | 76.09 | 64.72 | 82.56 | 61.00 | 78.61 | 34.9 | 300.6 | N/A | 2.83 |
+| ImageNet-R | `ablation_rf_hard_router_quantum_proto_only` | 1993 | 78.89 | 83.78 | 4.04 | 78.89 | 72.14 | 84.38 | 63.10 | 78.43 | 33.8 | 284.2 | N/A | 1.67 |
+| ImageNet-R | `ablation_rf_hard_router_quantum_spectral_only` | 1993 | 78.09 | 82.40 | 3.59 | 78.09 | 70.02 | 84.58 | 63.77 | 11.60 | 33.8 | 264.3 | N/A | 1.67 |
+| ImageNet-R | `ablation_rf_hard_router_proto_cosine` | 1993 | 78.88 | 83.90 | 3.78 | 78.88 | 71.82 | 84.76 | 63.22 | 78.24 | 27.6 | 242.8 | N/A | 1.67 |
+| ImageNet-R | `ablation_rf_hard_router_linear` | 1993 | 79.08 | 83.81 | 3.78 | 79.08 | 71.89 | 84.64 | 63.20 | 78.41 | 28.0 | 261.9 | N/A | 1.67 |
+| ImageNet-R | `ablation_rf_hard_router_mlp` | 1993 | 78.98 | 83.62 | 3.77 | 78.98 | 72.79 | 84.54 | 62.90 | 78.48 | 27.7 | 279.2 | N/A | 1.67 |
+| ImageNet-R | `ablation_rf_hard_router_attention` | 1993 | 78.91 | 83.72 | 3.79 | 78.91 | 72.11 | 84.64 | 63.02 | 78.34 | 28.4 | 299.3 | N/A | 1.67 |
+| CUB-200 | `ablation_rf_hard_no_qr` | 1993 | 89.28 | 92.89 | 3.69 | 89.28 | 87.73 | 90.51 | 87.25 | 88.28 | 39.7 | 825.6 | 58.65 / 849.4 | 3.11 |
+| CUB-200 | `ablation_c3a_no_detach` | 1993 | 89.16 | 92.99 | 4.29 | 89.16 | 87.92 | 90.44 | 87.49 | 86.04 | 38.0 | 834.6 | 71.81 / 910.0 | 5.54 |
+| CUB-200 | `ablation_rf_hard_spectral_only` | 1993 | 88.44 | 92.57 | 4.59 | 88.44 | 88.09 | 90.65 | 87.37 | 19.18 | 39.5 | 822.9 | 74.41 / 878.9 | 3.11 |
+| CUB-200 | `ablation_rf_soft` | 1993 | 89.13 | 92.97 | 4.41 | 89.13 | 86.38 | 90.96 | 85.30 | 88.42 | 38.5 | 828.0 | 71.75 / 876.0 | 3.11 |
+
+Top-1 after each task:
+
+| Dataset | Run | Seed | T0 | T1 | T2 | T3 | T4 | T5 | T6 | T7 | T8 | T9 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| ImageNet-R | `ablation_rf_hard_no_qr` | 1993 | 93.27 | 89.00 | 86.14 | 84.53 | 82.73 | 81.46 | 81.10 | 80.40 | 79.54 | 78.96 |
+| ImageNet-R | `ablation_c3a_no_detach` | 1993 | 92.84 | 88.77 | 84.74 | 82.25 | 79.53 | 78.51 | 78.37 | 77.23 | 76.24 | 76.09 |
+| ImageNet-R | `ablation_rf_hard_router_quantum_proto_only` | 1993 | 92.84 | 88.70 | 86.25 | 84.69 | 82.56 | 81.86 | 81.41 | 80.69 | 79.90 | 78.89 |
+| ImageNet-R | `ablation_rf_hard_router_quantum_spectral_only` | 1993 | 92.12 | 87.50 | 84.90 | 83.25 | 81.15 | 79.68 | 79.74 | 79.19 | 78.34 | 78.09 |
+| ImageNet-R | `ablation_rf_hard_router_proto_cosine` | 1993 | 92.84 | 88.85 | 86.82 | 84.85 | 83.19 | 81.86 | 81.27 | 80.51 | 79.90 | 78.88 |
+| ImageNet-R | `ablation_rf_hard_router_linear` | 1993 | 92.84 | 88.85 | 86.46 | 84.97 | 82.66 | 81.86 | 81.15 | 80.55 | 79.70 | 79.08 |
+| ImageNet-R | `ablation_rf_hard_router_mlp` | 1993 | 92.84 | 88.85 | 85.94 | 84.49 | 82.30 | 81.62 | 81.15 | 80.49 | 79.59 | 78.98 |
+| ImageNet-R | `ablation_rf_hard_router_attention` | 1993 | 92.84 | 88.92 | 85.94 | 84.77 | 82.66 | 81.73 | 80.87 | 80.75 | 79.76 | 78.91 |
+| CUB-200 | `ablation_rf_hard_no_qr` | 1993 | 96.80 | 97.29 | 95.14 | 94.22 | 93.07 | 91.77 | 91.03 | 90.25 | 90.04 | 89.28 |
+| CUB-200 | `ablation_c3a_no_detach` | 1993 | 96.80 | 97.03 | 95.55 | 94.52 | 93.07 | 92.18 | 91.03 | 90.38 | 90.16 | 89.16 |
+| CUB-200 | `ablation_rf_hard_spectral_only` | 1993 | 96.96 | 96.51 | 94.79 | 94.00 | 93.10 | 91.80 | 90.75 | 89.88 | 89.48 | 88.44 |
+| CUB-200 | `ablation_rf_soft` | 1993 | 96.80 | 97.03 | 95.49 | 94.17 | 93.28 | 92.12 | 91.10 | 90.51 | 90.12 | 89.13 |
+
 ## Screening runs: CUB-200, first 4 tasks (80 classes)
 
 FP32, no 5-mode evaluation. Use them to choose a recipe, not to compare with the
@@ -797,3 +866,14 @@ stored with them, has the full SHA-256 and the run folders in each archive.
 
 In these names `base-no-ca` is `qkd_paper_kaggle` (Baseline-TA without CA) and
 `c3a-rf-hard-soft-eval` is E1. The checkpoints leave out the pretrained ViT weights.
+
+### Kaggle T4 ablation sessions (commit `5464133`)
+
+| Session | Archive | Content | SHA-256 (first 12) |
+|---|---|---|---|
+| R1 | `inr__b0-inc20-10t__no-qr_vs_no-detach__s1993__amp__5464133.zip` | full session (with .pt) | `964c35e31093` |
+| R2 | `inr__b0-inc20-10t__router-quantum-spectral_vs_quantum-proto__s1993__amp__5464133.zip` | full session (with .pt) | `3525d6402c8d` |
+| R3 | `inr__b0-inc20-10t__router-proto-cosine_vs_linear__s1993__amp__5464133.zip` | full session (with .pt) | `f9af5dac9764` |
+| R4 | `inr__b0-inc20-10t__router-mlp_vs_attention__s1993__amp__5464133.zip` | full session (with .pt) | `bb8b6d128bed` |
+| C1 | `cub200__b0-inc20-10t__no-qr_vs_spectral-only__s1993__fp32__5464133.zip` | full session (with .pt) | `89f8515bec35` |
+| C2 | `cub200__b0-inc20-10t__no-detach_vs_rf-soft__s1993__fp32__5464133.zip` | full session (with .pt) | `367a02e06d77` |
