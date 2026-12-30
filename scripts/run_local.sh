@@ -3,7 +3,7 @@
 # Same train / eval / benchmark commands as the scripts/kaggle_run_*_t4x2.sh runners (Cell 5 of the
 # notebooks), but jobs wait in a queue instead of being pinned to GPU 0 and GPU 1.
 #
-#   scripts/run_local.sh [--dry-run | --smoke] SESSION [SESSION ...]      ("all" = every session below)
+#   scripts/run_local.sh [--dry-run | --smoke] SESSION [SESSION ...]      ("all" = every session below but L4)
 #
 #   K1  ImageNet-R  controls on this machine: C3a rf_hard, old C3a (both s1993)
 #   K2  CUB-200     controls on this machine: C3a rf_hard, old C3a (both s1993)
@@ -26,8 +26,12 @@
 #   A1  CUB-200     Base-TA and rf_hard with AMP (run folders end in _amp_s1993)
 #   N1  CUB-200     rf_hard + 2-bit QAT, rf_hard + Dynamic K'
 #   N2  CUB-200     Baseline without classifier alignment, rf_hard without it
+#   K5  ImageNet-A  controls on this machine for R7: C3a rf_hard s1993 s1994 s1995
+#   R7  ImageNet-A  router: proto_cosine s1993 s1994 s1995
+#   L3  CIFAR-100   B0-Inc5 (20 tasks): Base-TA, rf_hard, s1993
+#   L4  the same for s1994 s1995; not part of "all"
 #
-# ImageNet-R and CIFAR-100 run with AMP, CUB-200 and VTAB in FP32; every run uses --save-ca-stats none.
+# ImageNet-R and CIFAR-100 run with AMP, CUB-200, VTAB and ImageNet-A in FP32; every run uses --save-ca-stats none.
 # Finished runs are skipped, so the same command resumes the queue.  An unfinished run
 # restarts from task 0; its old folder is renamed to <run>.incomplete_<time>, never deleted.
 # A failed run is tried once more at the end.  A queue started while another one is running waits for it.
@@ -39,7 +43,7 @@
 # --smoke: 1 epoch, 3 tasks, then eval and benchmark, for each config that has no finished run yet.
 #
 # Env: GPUS       one worker per entry: "0" (default), "0 1", or "0 0" for two jobs on GPU 0
-#      DATA_ROOT  folder with imagenetr/ cub/ vtab/ cifar100/ (default: ../data next to the repository)
+#      DATA_ROOT  folder with imagenetr/ imageneta/ cub/ vtab/ cifar100/ (default: ../data next to the repository)
 #      OUT_ROOT   run folders                     (default: ../outputs next to the repository)
 #      BENCH_WAIT minutes to wait for a free GPU before giving up on the speed part (default 720)
 #      COMMIT     commit all runs must use; ANY_COMMIT=1 turns the check off
@@ -57,10 +61,10 @@ EVAL_MODES="${EVAL_MODES:-as_trained,argmax,uniform,oracle,backbone_only}"
 BENCH_WAIT="${BENCH_WAIT:-720}"
 IDLE_STEP="${IDLE_STEP:-20}"             # seconds between two looks at the GPU
 PY="${PYTHON:-python}"
-ALL="K1 K2 R1 R2 R3 R4 C1 C2 K3 R5 R6 V1 F1 F2 F3 E1 K4 L1 L2 S1 S2 S3 A1 N1 N2"
+ALL="K1 K2 R1 R2 R3 R4 C1 C2 K3 R5 R6 V1 F1 F2 F3 E1 K4 L1 L2 S1 S2 S3 A1 N1 N2 K5 R7 L3"
 
 session_jobs() {   # -> "<dataset> <seed> <config> [amp]" lines; amp = AMP on a dataset that runs in FP32
-  local r=exps/inr c=exps/cub f=exps/cifar v=exps/vtab s
+  local r=exps/inr c=exps/cub f=exps/cifar v=exps/vtab a=exps/ina s
   local rf=stiefel_c3a_fp32_argmax_rf_hard_kaggle.json ta=qkd_paper_ca_ta_kaggle.json
   local router=$r/ablation_rf_hard_router
   case "$1" in
@@ -97,6 +101,10 @@ session_jobs() {   # -> "<dataset> <seed> <config> [amp]" lines; amp = AMP on a 
     A1) echo "cub 1993 $c/$ta amp"; echo "cub 1993 $c/$rf amp" ;;
     N1) echo "cub 1993 $c/p2_rf_hard_2bit_qat.json"; echo "cub 1993 $c/p2_rf_hard_dynamic_k.json" ;;
     N2) echo "cub 1993 $c/qkd_paper_kaggle.json"; echo "cub 1993 $c/p2_rf_hard_no_ca.json" ;;
+    K5) for s in 1993 1994 1995; do echo "ina $s $a/$rf"; done ;;
+    R7) for s in 1993 1994 1995; do echo "ina $s $a/ablation_rf_hard_router_proto_cosine.json"; done ;;
+    L3) echo "cifar 1993 $f/p2_b0inc5_base_ta.json"; echo "cifar 1993 $f/p2_b0inc5_rf_hard.json" ;;
+    L4) for s in 1994 1995; do echo "cifar $s $f/p2_b0inc5_base_ta.json"; echo "cifar $s $f/p2_b0inc5_rf_hard.json"; done ;;
     *)  return 1 ;;
   esac
 }
@@ -110,7 +118,7 @@ run_name() {   # <dataset> <seed> <config> [amp]: the folder names the Kaggle ru
   case "$1" in cub) echo "cub200_${b}_s$2" ;; *) echo "$1_${b}_s$2" ;; esac
 }
 data_dir() {
-  case "$1" in inr) echo "$DATA_ROOT/imagenetr" ;; cifar) echo "$DATA_ROOT/cifar100" ;; *) echo "$DATA_ROOT/$1" ;; esac
+  case "$1" in inr) echo "$DATA_ROOT/imagenetr" ;; ina) echo "$DATA_ROOT/imageneta" ;; cifar) echo "$DATA_ROOT/cifar100" ;; *) echo "$DATA_ROOT/$1" ;; esac
 }
 is_argmax() { tr -d ' \t\r\n' < "$1" | grep -q '"inference_routing":"argmax"'; }
 log() { echo "[$(date '+%m-%d %H:%M:%S')] $*"; }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create the P2 configs of the benchmark checklist that are not in the repository.
+"""Create the P2 configs of the benchmark checklist from the committed Base-TA and rf_hard configs.
 
   python scripts/make_p2_configs.py [--list]
 
@@ -13,7 +13,9 @@ import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 TA, RF = "qkd_paper_ca_ta_kaggle", "stiefel_c3a_fp32_argmax_rf_hard_kaggle"
-B50, B40 = {"init_cls": 50}, {"init_cls": 40, "increment": 40}
+B50, B40, INC5 = {"init_cls": 50}, {"init_cls": 40, "increment": 40}, {"init_cls": 5, "increment": 5}
+# the router keys of exps/inr/ablation_rf_hard_router_proto_cosine.json
+COSINE = {"router_backend": "proto_cosine", "router_use_spectral": False, "router_learnable_temp": False}
 # the quantisation keys of exps/cub/stiefel_c3a_2bit_kaggle.json, the only 2-bit QAT run done so far
 QAT = {"use_adaptive_bit_loading": True, "quant_mode": "qat", "quant_bits": 2, "quant_max_bits": 4,
        "quant_kappa": 1.0, "quant_group_size": 128, "quant_cache_unpacked": True, "zero_bit_mode": "zero"}
@@ -33,6 +35,9 @@ CONFIGS = [
     ("cub", "p2_rf_hard_2bit_qat", RF, QAT, "N1 2-bit QAT"),
     ("cub", "p2_rf_hard_dynamic_k", RF, {"use_dynamic_k": True}, "N1 Dynamic K'"),
     ("cub", "p2_rf_hard_no_ca", RF, {"classifier_alignment": False}, "N2 classifier alignment off"),
+    ("ina", "ablation_rf_hard_router_proto_cosine", RF, COSINE, "R7 ImageNet-A router proto_cosine"),
+    ("cifar", "p2_b0inc5_base_ta", TA, INC5, "L3 CIFAR-100 B0-Inc5"),
+    ("cifar", "p2_b0inc5_rf_hard", RF, INC5, "L3 CIFAR-100 B0-Inc5"),
 ]
 
 
